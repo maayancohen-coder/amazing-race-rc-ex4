@@ -34,6 +34,7 @@ computer — there is no human in the loop.
 
 ### In scope
 - Real-time lane-center detection, marked as an overlay (yellow line) on the video
+- Support for both black tracks (dark surface, light lines) and white tracks (light surface, dark lines)
 - Computing and displaying the required controls (Wheel %, Speed %) on each frame
 - Obstacle detection and avoidance (static obstacles)
 - Adaptive speed control and a fail-safe for lost lane detection

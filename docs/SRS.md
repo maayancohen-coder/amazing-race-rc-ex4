@@ -4,6 +4,7 @@
 | Version | Date       | Description   |
 |---------|------------|---------------|
 | 0.1     | 2026-12-06 | Initial draft |
+| 0.2     | 2026-12-06 | Support for both black and white tracks |
 
 ---
 
@@ -36,6 +37,8 @@ The system includes:
 | Wheel | Steering command in %: 0% = full left, 50% = straight, 100% = full right |
 | Speed | Forward speed command in %: 0% = stop, 100% = maximum speed (no reverse) |
 | Lane center | The estimated middle line of the current driving lane |
+| Black track | Dark track surface with light lane markings |
+| White track | Light track surface with dark lane markings |
 | Lane offset | Horizontal distance between the image center and the lane center |
 | Overlay | Graphics drawn on top of the video (lane center, commands, obstacles) |
 | Telemetry | Live measurements of the system: Wheel, Speed, FPS, latency, lane offset, lap data |
@@ -75,7 +78,8 @@ The system includes:
 - C-5: The user interface must follow the KISS principle.
 
 ### 2.4 Assumptions and Dependencies
-- A-1: The track has visible lane markings that contrast with the floor.
+- A-1: The track has visible lane markings that contrast with the track surface. The track may be
+  a black track (dark surface, light markings) or a white track (light surface, dark markings).
 - A-2: Obstacles are static (do not move during a race) and are visually distinct from the track.
 - A-3: Lighting in the class is reasonably stable during a race.
 - A-4: The exact control interface of the RC car (protocol, command range, update rate)
@@ -94,6 +98,8 @@ The system includes:
 - **FR-3:** The system shall estimate the lane center in every processed frame.
 - **FR-4:** The system shall compute the lane offset and the lane heading (direction of the upcoming curve) from the detected lane.
 - **FR-5:** The system shall report a detection confidence value for each frame.
+- **FR-47:** The system shall detect the lane on both black tracks and white tracks, using the same pipeline.
+- **FR-48:** The system shall identify the track type (black / white) automatically at the start of a race; the operator may also set it manually in the app.
 
 ### 3.3 Obstacle Detection and Avoidance
 - **FR-6:** The system shall detect static obstacles located inside the driving lane.
@@ -130,6 +136,7 @@ The system includes:
 - **FR-27:** The simulator shall model the car's response to Wheel and Speed commands, calibrated against the real car.
 - **FR-28:** The simulator shall let the user choose between at least 3 different tracks.
 - **FR-29:** The simulator shall support placing static obstacles on the track.
+- **FR-49:** The simulator shall provide each track in both a black and a white version.
 - **FR-30:** The same control pipeline shall run unchanged on both the simulator and the real car.
 
 ### 3.9 Live Telemetry Dashboard
@@ -150,6 +157,7 @@ The system includes:
 
 ### 3.12 Smartphone Web App
 - **FR-41:** The app shall allow the operator to choose a track (simulator) and start a race with a single tap.
+- **FR-50:** The app shall show the detected track type (black / white) and allow the operator to override it.
 - **FR-42:** The app shall provide a clearly visible Stop / Emergency Stop button.
 - **FR-43:** The app shall show the live telemetry dashboard (FR-31).
 - **FR-44:** The app shall list past races and open their debrief replay.
@@ -219,3 +227,4 @@ The system includes:
 | AC-7 | Measured FPS and latency meet NFR-1 and NFR-2 | NFR-1, NFR-2 |
 | AC-8 | A non-CS student starts a race from the phone without help | NFR-6, NFR-7 |
 | AC-9 | A recorded race can be replayed with synchronized telemetry | FR-38–FR-40 |
+| AC-10 | The same controller completes a full lap on both a black track and a white track, without changing its configuration | FR-47–FR-49 |
