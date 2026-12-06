@@ -221,3 +221,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+# Large media - keep locally, link externally
+*.mp4
+*.avi
+*.mov
+data/

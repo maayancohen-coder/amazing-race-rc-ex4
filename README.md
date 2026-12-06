@@ -1,2 +1,11 @@
-# amazing-race-rc-ex4
-2SE Ex4 – Real-time autonomous control of an FPV RC car
+# The Amazing Race – Autonomous RC Car (I2SE Ex4)
+
+## Problem Statement
+
+## Scope
+### In scope
+### Out of scope
+
+## Project Structure
+
+## Team
