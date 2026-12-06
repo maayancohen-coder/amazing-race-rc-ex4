@@ -1,11 +1,69 @@
 # The Amazing Race – Autonomous RC Car (I2SE Ex4)
 
+An end-to-end autonomous driving framework for a mini FPV RC car: from a live
+video feed to real-time steering and speed commands — no human in the loop.
+
 ## Problem Statement
 
+Given a live first-person-view (FPV) video feed from a mini RC car, design a
+real-time control loop that drives the car autonomously around a track.
+The goal is to complete as many laps as possible within 1 minute without
+leaving the lane; the minimal requirement is one full lap in under 1 minute.
+
+The system receives video frames as input and outputs two control commands
+per frame: **Wheel** (steering, e.g. 50% = straight, 55% = slightly right) and
+**Speed** (forward only, no reverse). All control decisions are made by the
+computer — there is no human in the loop.
+
+## Key Goals
+
+- **Obstacle handling** – detect obstacles on the track and avoid them while
+  staying in the lane.
+- **Real-time performance** – process frames fast enough to avoid noticeable
+  delay between what the camera sees and the command sent to the car.
+- **High-fidelity simulator** – a simulation that looks and behaves as close as
+  possible to the real FPV video and the car's control dynamics.
+- **Live telemetry** – the simulator displays real-time telemetry
+  (wheel, speed, FPS, latency, lap time, lane offset).
+- **Track selection** – the simulator lets the user choose between different tracks.
+
 ## Scope
+
 ### In scope
+- Real-time lane-center detection, marked as an overlay (yellow line) on the video
+- Computing and displaying the required controls (Wheel %, Speed %) on each frame
+- Obstacle detection and avoidance
+- A simulator with track selection and live telemetry, calibrated to match the real car
+- A real-time control loop, demonstrated first in simulation and then on the real car
+- Recording of every race: original video, overlay video, and a CSV log of
+  `<time, frame, wheel, speed>` at the original video frame rate
+- A simple web-based smartphone app for running the system (KISS)
+- A training mechanism and benchmark, both in simulation and on real videos
+- A testing strategy and a live demo in class
+
 ### Out of scope
+- Driving in reverse
+- Racing against other cars on the same track
+- Hardware modifications to the RC car
+- Driving outside a marked track (open roads, unmarked surfaces)
+
+## Requirements Overview
+
+- Must work in a live demo in class
+- **KISS** – usable by any student, not only CS students
+- Control runs fully autonomously (no human in the loop)
+- Full requirements are defined in the SRS (`docs/`)
 
 ## Project Structure
 
+| Folder     | Contents                                              |
+|------------|-------------------------------------------------------|
+| `docs/`    | SRS, simulation review, testing strategy              |
+| `src/`     | Lane detection, obstacle detection and control loop   |
+| `sim/`     | Simulator, tracks and telemetry display               |
+| `results/` | Sample CSV logs and overlay videos                    |
+
 ## Team
+
+- Maayan Cohen – [@maayancohen-coder](https://github.com/maayancohen-coder)
+- Talya Elmaliah – [@talyaelmaliah-dot](https://github.com/talyaelmaliah-dot)
