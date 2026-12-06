@@ -8,7 +8,7 @@ video feed to real-time steering and speed commands — no human in the loop.
 Given a live first-person-view (FPV) video feed from a mini RC car, design a
 real-time control loop that drives the car autonomously around a track.
 The goal is to complete as many laps as possible within 1 minute without
-leaving the lane; the minimal requirement is one full lap in under 1 minute.
+crossing the track boundaries; the minimal requirement is one full lap in under 1 minute.
 
 The system receives video frames as input and outputs two control commands
 per frame: **Wheel** (steering, e.g. 50% = straight, 55% = slightly right) and
@@ -27,6 +27,8 @@ computer — there is no human in the loop.
   (wheel, speed, FPS, latency, lap time, lane offset).
 - **Track selection** – the simulator lets the user choose between different tracks.
 - **Adaptive speed** – slow down before curves and speed up on straights to maximize laps.
+- **Driving modes** – Center (default), Racing line (out-in-out through curves, using a track map
+  learned on the first lap), and Road (stay on the right side, like a real road).
 - **Fail-safe** – slow down and stop automatically when the lane is lost.
 - **Debrief mode** – replay each race with the overlay video synchronized to its telemetry.
 
