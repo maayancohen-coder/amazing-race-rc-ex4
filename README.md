@@ -63,6 +63,18 @@ computer — there is no human in the loop.
 - Control runs fully autonomously (no human in the loop)
 - Full requirements are defined in the [SRS](docs/SRS.md)
 
+## Quick Start – Simulator
+
+```bash
+pip install -r requirements.txt
+python -m sim.run_sim                                     # drive with the arrow keys (Q to quit)
+python -m sim.run_sim --track wavy --style black --obstacles
+python -m sim.run_sim --auto                              # ground-truth autopilot (simulator self-test)
+python -m pytest                                          # run the tests (pip install pytest)
+```
+
+Available tracks: `oval`, `wavy`, `chicane` – each in a `white` and a `black` version.
+
 ## Project Structure
 
 | Folder     | Contents                                              |
@@ -71,6 +83,7 @@ computer — there is no human in the loop.
 | `src/`     | Lane detection, obstacle detection and control loop   |
 | `sim/`     | Simulator, tracks and telemetry display               |
 | `results/` | Sample CSV logs and overlay videos                    |
+| `tests/`   | Automated tests                                       |
 
 ## Team
 
