@@ -1,0 +1,221 @@
+# Software Requirements Specification (SRS)
+## The Amazing Race – Autonomous RC Car (I2SE Ex4)
+
+| Version | Date       | Description   |
+|---------|------------|---------------|
+| 0.1     | 2026-12-06 | Initial draft |
+
+---
+
+## 1. Introduction
+
+### 1.1 Purpose
+This document specifies the requirements for an autonomous driving framework
+for a mini FPV RC car. It defines what the system must do, how well it must do
+it, and how each requirement will be verified. It serves as the reference for
+design, implementation, testing and the final demo.
+
+### 1.2 Scope
+The system receives a first-person-view (FPV) video feed from a mini RC car and,
+in real time, computes steering (Wheel) and speed (Speed) commands that drive the
+car around a track — with no human in the loop. The goal is to complete as many
+laps as possible within 1 minute without leaving the lane, while detecting and
+avoiding obstacles on the track.
+
+The system includes:
+- A real-time vision and control pipeline (lane detection, obstacle detection, control)
+- A simulator, calibrated to the real car's video and dynamics, with track selection
+- A live telemetry dashboard and a post-race replay (debrief) mode
+- Recording of every race (original video, overlay video, CSV command log)
+- A simple web-based smartphone app for operating the system
+
+### 1.3 Definitions
+| Term | Meaning |
+|------|---------|
+| FPV | First-Person View – video from a camera mounted on the car |
+| Wheel | Steering command in %: 0% = full left, 50% = straight, 100% = full right |
+| Speed | Forward speed command in %: 0% = stop, 100% = maximum speed (no reverse) |
+| Lane center | The estimated middle line of the current driving lane |
+| Lane offset | Horizontal distance between the image center and the lane center |
+| Overlay | Graphics drawn on top of the video (lane center, commands, obstacles) |
+| Telemetry | Live measurements of the system: Wheel, Speed, FPS, latency, lane offset, lap data |
+| Latency | Time from capturing a frame to sending the command computed from it |
+| FPS | Frames processed per second |
+| Lap | One full circuit of the track, from the start line back to the start line |
+| Fail-safe | A safe behavior triggered when the system cannot trust its own perception |
+| Debrief | Post-race replay of the video synchronized with the recorded telemetry |
+| KISS | "Keep It Simple, Stupid" – usable by any student, not only CS students |
+
+### 1.4 References
+- I2SE Ex4 assignment: "The Amazing Race: Real-time Autonomous Control of RC cars"
+- Project README (`../README.md`)
+
+---
+
+## 2. Overall Description
+
+### 2.1 Users
+| User | Description | Main needs |
+|------|-------------|------------|
+| Student operator | Any student (not necessarily CS) running a race | Start/stop a race and choose a track from a phone, with no setup knowledge |
+| Developer | Team member tuning the pipeline | Live telemetry, debrief replay, recorded logs, benchmarks |
+| Course staff | Lecturer / TA evaluating the demo | Clear on-screen overlay, lap count and timer, recorded results |
+
+### 2.2 Operating Environment
+- Processing runs on a laptop (Windows or Linux) using Python 3 and OpenCV.
+- The smartphone app runs in a standard mobile browser (Chrome / Safari); no installation.
+- The laptop and the smartphone are on the same local network.
+- The RC car streams FPV video to the laptop and receives control commands from it.
+
+### 2.3 Constraints
+- C-1: Control must be fully autonomous; no human input while the car is driving.
+- C-2: Forward driving only; no reverse.
+- C-3: The system must run on a standard student laptop (no dedicated GPU required).
+- C-4: The solution must work in a live demo in class.
+- C-5: The user interface must follow the KISS principle.
+
+### 2.4 Assumptions and Dependencies
+- A-1: The track has visible lane markings that contrast with the floor.
+- A-2: Obstacles are static (do not move during a race) and are visually distinct from the track.
+- A-3: Lighting in the class is reasonably stable during a race.
+- A-4: The exact control interface of the RC car (protocol, command range, update rate)
+  will be specified once the car is received; Section 5.1 will be updated accordingly.
+- A-5: The track layout in the final race may differ from the practice track.
+
+---
+
+## 3. Functional Requirements
+
+### 3.1 Video Input
+- **FR-1:** The system shall receive FPV video either from a recorded video file or from the car's live stream.
+- **FR-2:** The system shall process every incoming frame in order, and identify each frame by its index and timestamp.
+
+### 3.2 Lane Detection
+- **FR-3:** The system shall estimate the lane center in every processed frame.
+- **FR-4:** The system shall compute the lane offset and the lane heading (direction of the upcoming curve) from the detected lane.
+- **FR-5:** The system shall report a detection confidence value for each frame.
+
+### 3.3 Obstacle Detection and Avoidance
+- **FR-6:** The system shall detect static obstacles located inside the driving lane.
+- **FR-7:** For each detected obstacle, the system shall estimate its position relative to the lane (left / center / right) and its approximate distance from the car.
+- **FR-8:** When an obstacle is detected ahead, the system shall shift the target path to the free side of the lane and pass the obstacle without leaving the lane.
+- **FR-9:** After passing an obstacle, the system shall return the target path to the lane center.
+- **FR-10:** If no safe path around an obstacle exists inside the lane, the system shall stop the car (Speed = 0%).
+
+### 3.4 Control
+- **FR-11:** The system shall compute a Wheel command (0–100%) and a Speed command (0–100%) for every processed frame.
+- **FR-12:** The system shall never issue a reverse command.
+- **FR-13 (Adaptive speed):** The system shall reduce Speed before and during curves and increase Speed on straight segments, based on the lane heading ahead.
+- **FR-14:** The system shall send the commands to the car (or to the simulator) without any human input.
+
+### 3.5 Fail-safe
+- **FR-15:** If the lane is not detected (or confidence is below threshold) for more than 5 consecutive frames, the system shall reduce Speed to at most 20%.
+- **FR-16:** If the lane is not detected for more than 1 second, the system shall stop the car (Speed = 0%).
+- **FR-17:** The system shall resume normal driving automatically once the lane is detected again with sufficient confidence.
+- **FR-18:** The operator shall be able to trigger an emergency stop from the app at any time.
+
+### 3.6 Overlay
+- **FR-19:** The system shall draw the detected lane center on the video in yellow.
+- **FR-20:** The system shall display the current Wheel and Speed commands on the video.
+- **FR-21:** The system shall mark detected obstacles and the planned avoidance path on the video.
+- **FR-22:** The system shall display the fail-safe state on the video when it is active.
+
+### 3.7 Lap Counting and Timing
+- **FR-23:** The system shall detect when the car crosses the start/finish line and count laps automatically.
+- **FR-24:** The system shall measure the time of each lap and the total race time, and stop the race after 60 seconds.
+- **FR-25:** The system shall detect and record lane departures during a race.
+
+### 3.8 Simulator
+- **FR-26:** The system shall provide a simulator that produces FPV frames visually similar to the real car's video (camera angle, field of view, resolution, track colors).
+- **FR-27:** The simulator shall model the car's response to Wheel and Speed commands, calibrated against the real car.
+- **FR-28:** The simulator shall let the user choose between at least 3 different tracks.
+- **FR-29:** The simulator shall support placing static obstacles on the track.
+- **FR-30:** The same control pipeline shall run unchanged on both the simulator and the real car.
+
+### 3.9 Live Telemetry Dashboard
+- **FR-31:** The system shall display live telemetry: Wheel, Speed, FPS, latency, lane offset, detection confidence, lap count and lap time.
+- **FR-32:** The dashboard shall show live graphs of Wheel, Speed and lane offset over time.
+- **FR-33:** The dashboard shall be available both in the simulator view and in the smartphone app.
+
+### 3.10 Recording
+- **FR-34:** For every race, the system shall save the original video.
+- **FR-35:** For every race, the system shall save the overlay video.
+- **FR-36:** For every race, the system shall save a CSV log with the columns `time, frame, wheel, speed`, one row per frame at the original video frame rate.
+- **FR-37:** For every race, the system shall save the full telemetry log (all values listed in FR-31) for use in the debrief.
+
+### 3.11 Debrief (Replay)
+- **FR-38:** The system shall replay a recorded race, showing the overlay video synchronized with the telemetry graphs.
+- **FR-39:** In replay, the user shall be able to pause, seek, and step frame by frame.
+- **FR-40:** In replay, lane departures, fail-safe events and obstacle events shall be marked on the timeline.
+
+### 3.12 Smartphone Web App
+- **FR-41:** The app shall allow the operator to choose a track (simulator) and start a race with a single tap.
+- **FR-42:** The app shall provide a clearly visible Stop / Emergency Stop button.
+- **FR-43:** The app shall show the live telemetry dashboard (FR-31).
+- **FR-44:** The app shall list past races and open their debrief replay.
+
+### 3.13 Benchmark
+- **FR-45:** The system shall run a benchmark over a fixed set of recorded videos and simulator tracks, and report: laps completed, lap times, lane departures, mean absolute lane offset, average FPS and average latency.
+- **FR-46:** Benchmark results shall be saved so that different versions of the controller can be compared.
+
+---
+
+## 4. Non-Functional Requirements
+
+### 4.1 Performance
+- **NFR-1:** The pipeline shall process at least 30 frames per second at 640×480 resolution on a standard student laptop.
+- **NFR-2:** End-to-end latency (frame capture → command sent) shall be at most 100 ms, with a median of at most 50 ms.
+- **NFR-3:** Obstacle detection shall not reduce the processing rate below NFR-1.
+- **NFR-4:** Telemetry shown in the app shall refresh at least 10 times per second.
+- **NFR-5:** Recording (FR-34–FR-37) shall not reduce the processing rate below NFR-1.
+
+### 4.2 Usability
+- **NFR-6:** A student with no CS background shall be able to start a race from the app within 1 minute, using only the on-screen instructions.
+- **NFR-7:** Starting a race shall require no more than 3 taps in the app.
+- **NFR-8:** The project shall be installable and runnable by following the README, with a single command to start the system.
+
+### 4.3 Reliability
+- **NFR-9:** The fail-safe (FR-15–FR-18) shall activate in 100% of test cases where the lane is hidden or lost.
+- **NFR-10:** The system shall complete at least 9 out of 10 test runs on the practice track without leaving the lane.
+- **NFR-11:** A crash in the app or the dashboard shall not stop the control loop; a crash in the control loop shall stop the car.
+
+### 4.4 Maintainability
+- **NFR-12:** Vision, control, simulator, telemetry and app shall be separate modules with defined interfaces, so that each can be replaced independently (e.g., replacing the obstacle detector in the final project).
+- **NFR-13:** Control parameters (gains, speed limits, thresholds) shall be stored in a configuration file, not hard-coded.
+
+---
+
+## 5. External Interfaces
+
+### 5.1 RC Car
+- Input: FPV video stream from the car's camera.
+- Output: Wheel (0–100%) and Speed (0–100%) commands.
+- Protocol, command range mapping and update rate: **to be specified once the car is received** (see A-4).
+
+### 5.2 Smartphone Web App
+- Served by the laptop over the local network; opened in a mobile browser by URL or QR code.
+- Screens: Home (track selection + Start), Live (dashboard + Stop), Races (list of past races → Debrief).
+
+### 5.3 Files
+| File | Format | Contents |
+|------|--------|----------|
+| `original.mp4` | Video | Raw FPV video of the race |
+| `overlay.mp4` | Video | Video with lane center, commands, obstacles and status |
+| `commands.csv` | CSV | `time, frame, wheel, speed` – one row per frame |
+| `telemetry.csv` | CSV | All telemetry values per frame (FR-31) |
+
+---
+
+## 6. Acceptance Criteria
+
+| ID | Criterion | Verifies |
+|----|-----------|----------|
+| AC-1 | The car completes at least one full lap on the given track in under 60 seconds without leaving the lane | FR-11–FR-14, FR-23–FR-25 |
+| AC-2 | On a real FPV video, the lane center is marked in yellow and Wheel/Speed are shown on every frame | FR-3, FR-19, FR-20 |
+| AC-3 | The same controller completes a lap in the simulator on all available tracks | FR-26–FR-30 |
+| AC-4 | The car passes a static obstacle placed in the lane without leaving the lane | FR-6–FR-9 |
+| AC-5 | Hiding the camera view triggers slow-down and then stop, as specified | FR-15–FR-17 |
+| AC-6 | Each race produces the original video, overlay video and a CSV at the original frame rate | FR-34–FR-36 |
+| AC-7 | Measured FPS and latency meet NFR-1 and NFR-2 | NFR-1, NFR-2 |
+| AC-8 | A non-CS student starts a race from the phone without help | NFR-6, NFR-7 |
+| AC-9 | A recorded race can be replayed with synchronized telemetry | FR-38–FR-40 |

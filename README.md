@@ -26,13 +26,19 @@ computer — there is no human in the loop.
 - **Live telemetry** – the simulator displays real-time telemetry
   (wheel, speed, FPS, latency, lap time, lane offset).
 - **Track selection** – the simulator lets the user choose between different tracks.
+- **Adaptive speed** – slow down before curves and speed up on straights to maximize laps.
+- **Fail-safe** – slow down and stop automatically when the lane is lost.
+- **Debrief mode** – replay each race with the overlay video synchronized to its telemetry.
 
 ## Scope
 
 ### In scope
 - Real-time lane-center detection, marked as an overlay (yellow line) on the video
 - Computing and displaying the required controls (Wheel %, Speed %) on each frame
-- Obstacle detection and avoidance
+- Obstacle detection and avoidance (static obstacles)
+- Adaptive speed control and a fail-safe for lost lane detection
+- Automatic lap counting and lap timing
+- A live telemetry dashboard and a post-race debrief (replay) mode
 - A simulator with track selection and live telemetry, calibrated to match the real car
 - A real-time control loop, demonstrated first in simulation and then on the real car
 - Recording of every race: original video, overlay video, and a CSV log of
@@ -52,7 +58,7 @@ computer — there is no human in the loop.
 - Must work in a live demo in class
 - **KISS** – usable by any student, not only CS students
 - Control runs fully autonomously (no human in the loop)
-- Full requirements are defined in the SRS (`docs/`)
+- Full requirements are defined in the [SRS](docs/SRS.md)
 
 ## Project Structure
 
