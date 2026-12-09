@@ -103,10 +103,15 @@ class LaneDetector:
             self._prev_x = None
             return result
 
-        y_min = min([p[1] for p in chain] + [look_y]) if chain else look_y
-        ys = np.linspace(y_min, roi.shape[0] - 1, 25)
-        result.middle_curve = to_frame(zip(np.polyval(fit, ys), ys))
-        x_ref, x_look = np.polyval(fit, ref_y), np.polyval(fit, look_y)
+        if source == "dashes" and len(chain) >= 3 and not self._goes_up(chain):
+            # the line bends sideways (U-turn): x = f(y) does not describe it, follow the chain itself
+            x_ref, x_look, path = self._follow_chain(chain, ref_y, look_y)
+            result.middle_curve = to_frame(path)
+        else:
+            y_min = min([p[1] for p in chain] + [look_y]) if chain else look_y
+            ys = np.linspace(y_min, roi.shape[0] - 1, 25)
+            result.middle_curve = to_frame(zip(np.polyval(fit, ys), ys))
+            x_ref, x_look = np.polyval(fit, ref_y), np.polyval(fit, look_y)
         result.offset = float((x_ref - W / 2) / (W / 2))
         result.lookahead = float((x_look - W / 2) / (W / 2))
         result.heading = result.lookahead - result.offset
@@ -253,27 +258,60 @@ class LaneDetector:
         return best_chain
 
     def _grow_chain(self, start, dashes):
+        """Follow the dashes from `start`, always continuing in roughly the same direction.
+
+        The direction starts as "up" (away from the car) and turns gradually, so the
+        chain can follow a sharp curve that goes sideways, like a U-turn.
+        """
         chain = [start]
-        dx_prev = 0.0
-        while len(chain) < 10:
+        direction = np.array([0.0, -1.0])     # image coordinates: up
+        while len(chain) < 12:
             cx, cy, size = chain[-1]
-            best, best_cost = None, None
+            best, best_cost, best_v = None, None, None
             for d in dashes:
-                dy = cy - d[1]
-                if dy <= 2 or dy > self.cfg.max_link_gap:
+                if d in chain:
                     continue
-                predicted = cx + dx_prev * dy
-                dx = d[0] - predicted
-                if abs(dx) > 0.8 * dy + 12 or d[2] > size * 1.6 + 2:
-                    continue  # too far sideways, or bigger than the dash below it (should shrink with distance)
-                cost = abs(dx) + 0.3 * dy
+                v = np.array([d[0] - cx, d[1] - cy])
+                dist = float(np.hypot(*v))
+                if dist < 3 or dist > self.cfg.max_link_gap:
+                    continue
+                cos = float(v @ direction) / dist
+                if cos < 0.5 or d[2] > size * 1.6 + 2:
+                    continue  # turns more than 60 degrees, or bigger than the previous dash (should shrink)
+                cost = dist * (1.5 - cos)
                 if best_cost is None or cost < best_cost:
-                    best, best_cost = d, cost
+                    best, best_cost, best_v = d, cost, v / dist
             if best is None:
                 break
-            dx_prev = 0.7 * dx_prev + 0.3 * (best[0] - cx) / max(cy - best[1], 1)
+            direction = 0.6 * direction + 0.4 * best_v
+            direction /= np.linalg.norm(direction)
             chain.append(best)
         return chain
+
+    @staticmethod
+    def _goes_up(chain) -> bool:
+        """True if every dash in the chain is higher in the image than the one before it."""
+        return all(b[1] < a[1] - 2 for a, b in zip(chain, chain[1:]))
+
+    @staticmethod
+    def _follow_chain(chain, ref_y, look_y):
+        """Middle-line x at the reference and lookahead rows, for a chain that bends sideways."""
+        pts = np.array([(c[0], c[1]) for c in chain])
+        lead = 1
+        while lead < len(pts) and pts[lead, 1] < pts[lead - 1, 1] - 2:
+            lead += 1
+        if lead >= 2 and pts[0, 1] - pts[lead - 1, 1] > 15:
+            slope, icpt = np.polyfit(pts[:lead, 1], pts[:lead, 0], 1)
+            x_ref = slope * ref_y + icpt
+        else:
+            x_ref = pts[0, 0]
+        x_look = pts[-1, 0]                       # default: the farthest dash
+        for (x1, y1), (x2, y2) in zip(pts, pts[1:]):
+            if (y1 - look_y) * (y2 - look_y) <= 0 and y1 != y2:
+                x_look = x1 + (x2 - x1) * (look_y - y1) / (y2 - y1)
+                break
+        path = [(x_ref, ref_y)] + [tuple(p) for p in pts]
+        return float(x_ref), float(x_look), path
 
     @staticmethod
     def _split_boundaries(solids, chain, W):

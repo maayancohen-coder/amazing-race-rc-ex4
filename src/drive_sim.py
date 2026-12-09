@@ -4,7 +4,7 @@ The car is driven by the same LaneDetector + Controller used on the real videos.
 The simulator's ground truth is used only to measure the result (laps, lane departures).
 
 Usage (from the repository root):
-    python -m src.drive_sim                                   # oval, white track, in a window
+    python -m src.drive_sim                                   # choose a track from the menu
     python -m src.drive_sim --track wavy --style black --laps 3
     python -m src.drive_sim --track chicane --headless --laps 2 --record
 
@@ -20,6 +20,7 @@ import cv2
 import numpy as np
 
 from sim.run_sim import KEYS, telemetry_panel
+from sim.menu import choose_track
 from sim.simulator import Simulator
 from sim.track import STYLES, Track
 from src.controller import Controller
@@ -33,7 +34,8 @@ TELEMETRY = ["wheel", "speed", "state", "track_type", "source", "confidence", "o
 
 def main():
     parser = argparse.ArgumentParser(description="Vision-based autonomous driving in the simulator")
-    parser.add_argument("--track", default="oval", choices=Track.available())
+    parser.add_argument("--track", choices=Track.available(),
+                        help="track name; without it a menu opens to choose the track")
     parser.add_argument("--style", default="white", choices=sorted(STYLES))
     parser.add_argument("--obstacles", action="store_true")
     parser.add_argument("--laps", type=int, default=0, help="stop after this many laps (0 = never)")
@@ -43,6 +45,13 @@ def main():
     parser.add_argument("--fps", type=float, default=30.0)
     args = parser.parse_args()
 
+    if args.track is None:
+        if args.headless:
+            parser.error("--headless needs --track")
+        choice = choose_track(args.style, args.obstacles)
+        if choice is None:
+            return
+        args.track, args.style, args.obstacles = choice
     sim = Simulator(args.track, style=args.style, obstacles=args.obstacles)
     frame, state = sim.reset()
     detector, controller = LaneDetector(), Controller()

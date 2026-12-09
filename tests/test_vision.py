@@ -128,3 +128,15 @@ def test_vision_only_lap_without_departure(style):
         frame, state = sim.step(cmd.wheel, cmd.speed, 1 / 30)
     assert state.lap == 1
     assert state.departures == 0
+
+
+def test_vision_only_lap_on_serpentine():
+    """The hardest built-in track: several U-turns in a row (like the class mat)."""
+    sim = Simulator("serpentine", style="black")
+    frame, state = sim.reset()
+    detector, controller = LaneDetector(), Controller()
+    while state.lap < 1 and state.time < 60:
+        cmd = controller.step(detector.detect(frame), 1 / 30)
+        frame, state = sim.step(cmd.wheel, cmd.speed, 1 / 30)
+    assert state.lap == 1
+    assert state.departures == 0

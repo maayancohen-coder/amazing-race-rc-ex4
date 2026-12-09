@@ -67,14 +67,18 @@ computer — there is no human in the loop.
 
 ```bash
 pip install -r requirements.txt
-python -m sim.run_sim                                     # drive with the arrow keys (Q to quit)
+python -m sim.run_sim                                     # menu: choose track, style, obstacles; drive with the arrows
 python -m sim.run_sim --track wavy --style black --obstacles
-python -m sim.run_sim --auto                              # ground-truth autopilot (simulator self-test)
+python -m sim.run_sim --track oval --auto                 # ground-truth autopilot (simulator self-test)
+python -m sim.track_editor                                # draw your own track
 python -m pytest                                          # run the tests (pip install pytest)
 ```
 
-Available tracks: `oval`, `wavy`, `chicane`. Styles: `white`, `black`, `pink` (pink sheet, white lines),
+Available tracks: `oval`, `wavy`, `chicane`, `serpentine` (U-turns, like the class mat). Styles: `white`, `black`, `pink` (pink sheet, white lines),
 `pink_lines` (white sheet, pink lines).
+
+**Your own track:** draw it with the mouse in the track editor, or write a JSON file –
+see [How to add a track](docs/how-to-add-a-track.md).
 
 ## Quick Start – Lane Detection and Autonomous Driving
 
