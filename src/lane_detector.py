@@ -1,16 +1,17 @@
 """Lane detection: find the dashed middle line and the solid track boundaries in an FPV frame.
 
-Works on both track types without changing settings:
-  - white track: dark lines on light paper
-  - black track: light lines on a dark mat
-The track type is detected from the brightness of the road in front of the car,
-and the image is converted so that the painted lines always come out bright.
+Works on any track colors without changing settings: dark lines on white paper,
+white lines on a black mat, white lines on pink paper, pink lines on white paper...
+The color of the road in front of the car is measured, and every pixel is scored
+by how different its color is from the road (color distance in the Lab color space,
+so a change in hue counts, not only a change in brightness). Painted lines come out
+bright in that "distance image" whatever their color.
 
 Pipeline (per frame):
   1. resize to a fixed working width, keep only the region below the horizon (ROI)
-  2. detect track type (white / black)
-  3. extract thin painted lines with a morphological top-hat / black-hat filter
-     (large dark or bright areas such as the floor or the mat border are removed)
+  2. measure the road color and build the color-distance image
+  3. extract thin painted lines with a morphological top-hat filter
+     (large areas that differ from the road, such as the floor or the mat border, are removed)
   4. split the line pixels into blobs: short blobs = dashes, long thin blobs = solid lines
   5. chain the dashes from the bottom of the image upwards -> the middle line
   6. fit a curve x = f(y) through the chain; fall back to the boundaries if dashes are missing
@@ -28,14 +29,14 @@ class DetectorConfig:
     work_width: int = 424            # frames are resized to this width for processing
     roi_top: float = 0.52            # top of the region of interest, as a fraction of image height
     line_kernel: int = 21            # top-hat kernel size [px at work width]; wider than a line, narrower than the floor
-    min_contrast: int = 35           # minimum line-vs-background contrast (0-255)
+    min_contrast: int = 35           # minimum color distance between a line and the road
     dash_max_length: int = 50        # blobs longer than this are not dashes [px]
     solid_min_length: int = 55       # blobs at least this long and thin are solid lines [px]
     max_link_gap: int = 100          # max vertical gap between two consecutive dashes [px]
     reference_row: float = 0.92      # row where the car's lateral offset is measured
     lookahead_row: float = 0.66      # row used to anticipate the upcoming curve
     horizon_band: float = 0.08       # ignore dashes in this top part of the ROI (far clutter near the horizon)
-    max_ring_saturation: int = 70    # dashes are surrounded by grey road; kerbs are surrounded by color
+    max_ring_distance: int = 45      # dashes are surrounded by road color; kerbs are surrounded by other colors
 
 
 @dataclass
@@ -60,6 +61,7 @@ class LaneDetector:
     def __init__(self, cfg: DetectorConfig = None):
         self.cfg = cfg or DetectorConfig()
         self._prev_x = None   # last middle-line x at the reference row (work coordinates)
+        self._road_color = None   # smoothed Lab color of the road surface
         self._track_type = None   # track type stays the same unless the new type is seen for a while
         self._type_streak = 0
 
@@ -72,14 +74,15 @@ class LaneDetector:
         small = cv2.resize(frame, (W, H), interpolation=cv2.INTER_AREA)
         top = int(H * cfg.roi_top)
         roi = small[top:]
-        gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
-        saturation = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV)[:, :, 1]
+        lab = cv2.cvtColor(roi, cv2.COLOR_BGR2LAB)
+        road = self._measure_road_color(lab, W)
+        distance = self._color_distance(lab, road)
 
         result = LaneResult()
-        result.track_type = self._stable_track_type(self._classify_track(gray))
-        mask = self._line_mask(gray, result.track_type)
+        result.track_type = self._stable_track_type(self._classify_track(road))
+        mask = self._line_mask(distance)
 
-        dashes, solids = self._blobs(mask, saturation)
+        dashes, solids = self._blobs(mask, distance)
         ref_y = int(H * cfg.reference_row) - top
         look_y = int(H * cfg.lookahead_row) - top
         chain = self._chain(dashes, ref_y)
@@ -101,7 +104,7 @@ class LaneDetector:
             return result
 
         y_min = min([p[1] for p in chain] + [look_y]) if chain else look_y
-        ys = np.linspace(y_min, gray.shape[0] - 1, 25)
+        ys = np.linspace(y_min, roi.shape[0] - 1, 25)
         result.middle_curve = to_frame(zip(np.polyval(fit, ys), ys))
         x_ref, x_look = np.polyval(fit, ref_y), np.polyval(fit, look_y)
         result.offset = float((x_ref - W / 2) / (W / 2))
@@ -109,7 +112,7 @@ class LaneDetector:
         result.heading = result.lookahead - result.offset
         result.found = True
         result.source = source
-        result.road_uniformity = self._road_uniformity(gray, mask, x_ref)
+        result.road_uniformity = self._road_uniformity(distance, mask, x_ref)
         result.confidence = self._confidence(len(chain), bool(left), bool(right), source,
                                              result.road_uniformity)
         self._prev_x = x_ref
@@ -130,28 +133,56 @@ class LaneDetector:
                 self._track_type, self._type_streak = seen, 0
         return self._track_type
 
-    @staticmethod
-    def _classify_track(gray: np.ndarray) -> str:
-        h, w = gray.shape
-        road = gray[h // 2:, w // 4: 3 * w // 4]   # the area right in front of the car
-        return "white" if np.median(road) > 110 else "black"
+    def _measure_road_color(self, lab: np.ndarray, W: int) -> np.ndarray:
+        """Median Lab color of the road right in front of the car, smoothed over time."""
+        h = lab.shape[0]
+        cx = self._prev_x if self._prev_x is not None else W / 2
+        x0 = int(np.clip(cx - W / 8, 0, W - 1))
+        x1 = int(np.clip(cx + W / 8, x0 + 1, W))
+        patch = lab[h // 2:, x0:x1].reshape(-1, 3)
+        color = np.median(patch, axis=0).astype(np.float32)
+        if self._road_color is None or np.linalg.norm(color - self._road_color) > 60:
+            self._road_color = color          # first frame, or a big change: take it as is
+        else:
+            self._road_color = 0.8 * self._road_color + 0.2 * color
+        return self._road_color
 
     @staticmethod
-    def _road_uniformity(gray, mask, x_center) -> float:
-        """Fraction of the road around the middle line (lines excluded) whose brightness is close to the median.
+    def _color_distance(lab: np.ndarray, road: np.ndarray) -> np.ndarray:
+        """Per-pixel color distance from the road color (0-255)."""
+        diff = lab.astype(np.float32) - road
+        diff[:, :, 1:] *= 1.5   # hue differences count a bit more: a pink line on white is only a bit darker
+        return np.clip(np.sqrt((diff ** 2).sum(axis=2)), 0, 255).astype(np.uint8)
+
+    @staticmethod
+    def _classify_track(road_lab: np.ndarray) -> str:
+        """Name the track by the color of its surface (for display and logs)."""
+        L, a, b = road_lab
+        chroma = np.hypot(a - 128, b - 128)
+        if chroma > 20:
+            return "pink" if a > 145 and b < 140 else "colored"
+        if L > 150:
+            return "white"
+        if L < 90:
+            return "black"
+        return "grey"
+
+    @staticmethod
+    def _road_uniformity(distance, mask, x_center) -> float:
+        """Fraction of the road around the middle line (lines excluded) whose color is close to the road color.
 
         A real track surface is uniform; when the camera sees something else
         (the car flipped, a wall, a person) this value drops. The patch follows
         the middle line, so curves (where the border enters the image) do not lower it.
         """
-        h, w = gray.shape
+        h, w = distance.shape
         x0 = int(np.clip(x_center - w / 8, 0, w - 1))
         x1 = int(np.clip(x_center + w / 8, x0 + 1, w))
-        road = gray[h // 2:, x0:x1]
+        road = distance[h // 2:, x0:x1]
         free = road[mask[h // 2:, x0:x1] == 0]
         if free.size == 0:
             return 0.0
-        return float(np.mean(np.abs(free.astype(int) - int(np.median(free))) < 25))
+        return float(np.mean(free < 40))
 
     @staticmethod
     def _confidence(n_dashes, has_left, has_right, source, uniformity) -> float:
@@ -164,14 +195,13 @@ class LaneDetector:
             conf *= 0.3
         return float(min(1.0, conf))
 
-    def _line_mask(self, gray: np.ndarray, track_type: str) -> np.ndarray:
+    def _line_mask(self, distance: np.ndarray) -> np.ndarray:
         k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (self.cfg.line_kernel, self.cfg.line_kernel))
-        op = cv2.MORPH_BLACKHAT if track_type == "white" else cv2.MORPH_TOPHAT
-        lines = cv2.morphologyEx(gray, op, k)          # thin dark (or bright) features only
+        lines = cv2.morphologyEx(distance, cv2.MORPH_TOPHAT, k)   # thin features that differ from the road
         _, mask = cv2.threshold(lines, self.cfg.min_contrast, 255, cv2.THRESH_BINARY)
         return cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
 
-    def _blobs(self, mask: np.ndarray, saturation: np.ndarray):
+    def _blobs(self, mask: np.ndarray, distance: np.ndarray):
         """Split line pixels into dashes [(x, y, size)] and solid lines [array of points]."""
         n, labels, stats, centroids = cv2.connectedComponentsWithStats(mask, connectivity=8)
         dashes, solids = [], []
@@ -190,12 +220,12 @@ class LaneDetector:
                 cx, cy = centroids[i]
                 if cy < min_y:
                     continue
-                # look at the ring of pixels around the blob: a middle-line dash sits on grey road,
-                # a kerb stripe sits next to red / orange
+                # look at the ring of pixels around the blob: a middle-line dash sits on the road,
+                # a kerb stripe sits next to red / orange (a different color than the road)
                 x0, y0 = max(0, x - 4), max(0, y - 4)
                 x1, y1 = min(W, x + w + 4), min(H, y + h + 4)
-                ring = labels[y0:y1, x0:x1] != i
-                if saturation[y0:y1, x0:x1][ring].mean() > self.cfg.max_ring_saturation:
+                ring = (labels[y0:y1, x0:x1] != i) & (mask[y0:y1, x0:x1] == 0)
+                if ring.any() and distance[y0:y1, x0:x1][ring].mean() > self.cfg.max_ring_distance:
                     continue
                 dashes.append((float(cx), float(cy), float(np.sqrt(area))))
         return dashes, solids

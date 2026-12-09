@@ -16,7 +16,7 @@ import numpy as np
 from sim.camera import FisheyeCamera
 from sim.car import Car
 from sim.config import SimConfig
-from sim.track import BLACK_STYLE, WHITE_STYLE, Track
+from sim.track import STYLES, Track
 
 
 @dataclass
@@ -50,7 +50,7 @@ class Simulator:
             self.track.obstacles = []
         self.style = style
         self.texture, self.origin = self.track.render(style, self.cfg.render)
-        self.floor_color = (WHITE_STYLE if style == "white" else BLACK_STYLE)["floor"]
+        self.floor_color = STYLES[style]["floor"]
         self.camera = FisheyeCamera(self.cfg.camera)
         self._minimap = None
         self.reset()

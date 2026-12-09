@@ -17,20 +17,44 @@ from sim.config import RenderConfig
 
 TRACKS_DIR = Path(__file__).parent / "tracks"
 
-# Colors (BGR)
+# Track styles. Colors are BGR.
+#   kind "paper": a printed sheet with painted lines, floor visible around it
+#   kind "mat":   a racing mat with red/white kerbs along the edges
 WHITE_STYLE = {
+    "kind": "paper",
     "floor": (62, 66, 74),
     "surface": (232, 234, 234),
     "boundary": (25, 25, 25),
     "middle": (25, 25, 25),
 }
 BLACK_STYLE = {
+    "kind": "mat",
     "floor": (0, 120, 235),      # orange border area
     "surface": (30, 30, 32),
     "boundary": (235, 235, 235),
     "middle": (235, 235, 235),
     "kerb_a": (40, 40, 220),     # red
     "kerb_b": (235, 235, 235),   # white
+}
+PINK_STYLE = {                   # pink sheet with white lines
+    "kind": "paper",
+    "floor": (62, 66, 74),
+    "surface": (185, 135, 245),
+    "boundary": (245, 245, 245),
+    "middle": (245, 245, 245),
+}
+PINK_LINES_STYLE = {             # white sheet with pink lines
+    "kind": "paper",
+    "floor": (62, 66, 74),
+    "surface": (232, 234, 234),
+    "boundary": (150, 60, 235),
+    "middle": (150, 60, 235),
+}
+STYLES = {
+    "white": WHITE_STYLE,
+    "black": BLACK_STYLE,
+    "pink": PINK_STYLE,
+    "pink_lines": PINK_LINES_STYLE,
 }
 
 
@@ -161,9 +185,9 @@ class Track:
     # --------------------------------------------------------------- rendering
     def render(self, style: str, cfg: RenderConfig):
         """Draw the track from above. Returns (texture, origin) where origin maps world -> pixels."""
-        if style not in ("white", "black"):
-            raise ValueError("style must be 'white' or 'black'")
-        colors = WHITE_STYLE if style == "white" else BLACK_STYLE
+        if style not in STYLES:
+            raise ValueError(f"style must be one of {sorted(STYLES)}")
+        colors = STYLES[style]
         ppm = cfg.pixels_per_meter
         margin = self.width
         x0, y0 = self.centerline.min(axis=0) - margin
@@ -193,7 +217,7 @@ class Track:
                         cv2.polylines(tex, [px(seg)], False, color, max(1, int(width_m * ppm)), cv2.LINE_AA, shift=4)
 
         left, right = self.boundaries
-        if style == "white":
+        if colors["kind"] == "paper":
             band(self.centerline, self.width + 2 * cfg.paper_margin, colors["surface"])
             band(left, cfg.line_width, colors["boundary"])
             band(right, cfg.line_width, colors["boundary"])

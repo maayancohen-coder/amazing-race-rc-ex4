@@ -7,6 +7,7 @@
 | 0.2     | 2026-12-06 | Support for both black and white tracks |
 | 0.3     | 2026-12-06 | Driving modes, racing line, track learning, lane-departure definition |
 | 0.4     | 2026-12-09 | Reverse for recovery (lecturer's recommendation) |
+| 0.5     | 2026-12-09 | Tracks in any color, including pink |
 
 ---
 
@@ -45,6 +46,7 @@ The system includes:
 | Lane departure | Crossing a track boundary (solid line). Crossing the middle line is **not** a lane departure |
 | Black track | Dark track surface with light lane markings |
 | White track | Light track surface with dark lane markings |
+| Colored track | Track whose surface or lines are colored (e.g. pink surface with white lines, or white surface with pink lines) |
 | Lane offset | Horizontal distance between the car's position and the middle line |
 | Target path | The path the controller steers toward; depends on the driving mode |
 | Driving mode | Center, Racing line, or Road (see Section 3.13) |
@@ -90,7 +92,8 @@ The system includes:
 
 ### 2.4 Assumptions and Dependencies
 - A-1: The track has visible lane markings that contrast with the track surface. The track may be
-  a black track (dark surface, light markings) or a white track (light surface, dark markings).
+  a black track (dark surface, light markings), a white track (light surface, dark markings),
+  or a colored track (e.g. pink).
 - A-2: Obstacles are static (do not move during a race) and are visually distinct from the track.
 - A-3: Lighting in the class is reasonably stable during a race.
 - A-4: The exact control interface of the RC car (protocol, command range, update rate)
@@ -109,8 +112,8 @@ The system includes:
 - **FR-3:** The system shall detect the middle line and both track boundaries in every processed frame.
 - **FR-4:** The system shall compute the lane offset and the curvature and direction of the upcoming curve from the detected lines.
 - **FR-5:** The system shall report a detection confidence value for each frame.
-- **FR-47:** The system shall detect the lane on both black tracks and white tracks, using the same pipeline.
-- **FR-48:** The system shall identify the track type (black / white) automatically at the start of a race; the operator may also set it manually in the app.
+- **FR-47:** The system shall detect the lane on black, white and colored tracks (including pink), using the same pipeline and without changing settings. Lines are detected by color difference from the track surface, not only by brightness.
+- **FR-48:** The system shall identify the track surface color (black / white / pink / other) automatically; the operator may also set it manually in the app.
 
 ### 3.3 Obstacle Detection and Avoidance
 - **FR-6:** The system shall detect static obstacles located inside the driving lane.
@@ -148,7 +151,7 @@ The system includes:
 - **FR-27:** The simulator shall model the car's response to Wheel and Speed commands, calibrated against the real car.
 - **FR-28:** The simulator shall let the user choose between at least 3 different tracks.
 - **FR-29:** The simulator shall support placing static obstacles on the track.
-- **FR-49:** The simulator shall provide each track in both a black and a white version.
+- **FR-49:** The simulator shall provide each track in black, white and pink versions (pink surface with white lines, and white surface with pink lines).
 - **FR-30:** The same control pipeline shall run unchanged on both the simulator and the real car.
 
 ### 3.9 Live Telemetry Dashboard
@@ -255,7 +258,7 @@ The system includes:
 | AC-7 | Measured FPS and latency meet NFR-1 and NFR-2 | NFR-1, NFR-2 |
 | AC-8 | A non-CS student starts a race from the phone without help | NFR-6, NFR-7 |
 | AC-9 | A recorded race can be replayed with synchronized telemetry | FR-38–FR-40 |
-| AC-10 | The same controller completes a full lap on both a black track and a white track, without changing its configuration | FR-47–FR-49 |
+| AC-10 | The same controller completes a full lap on black, white and pink tracks, without changing its configuration | FR-47–FR-49 |
 | AC-11 | In Racing line mode, the average lap time is shorter than in Center mode on the same track, with no lane departures | FR-51, FR-52 |
 | AC-12 | From the second lap on, using the track map yields a shorter lap time than vision-only driving | FR-54, FR-55 |
 | AC-13 | When the track is changed between laps, the system detects the mismatch and continues with vision-only driving | FR-56 |

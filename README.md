@@ -36,7 +36,7 @@ computer — there is no human in the loop.
 
 ### In scope
 - Real-time lane-center detection, marked as an overlay (yellow line) on the video
-- Support for both black tracks (dark surface, light lines) and white tracks (light surface, dark lines)
+- Support for black, white and colored tracks, including pink (pink surface or pink lines)
 - Computing and displaying the required controls (Wheel %, Speed %) on each frame
 - Obstacle detection and avoidance (static obstacles)
 - Adaptive speed control and a fail-safe for lost lane detection
@@ -73,7 +73,8 @@ python -m sim.run_sim --auto                              # ground-truth autopil
 python -m pytest                                          # run the tests (pip install pytest)
 ```
 
-Available tracks: `oval`, `wavy`, `chicane` – each in a `white` and a `black` version.
+Available tracks: `oval`, `wavy`, `chicane`. Styles: `white`, `black`, `pink` (pink sheet, white lines),
+`pink_lines` (white sheet, pink lines).
 
 ## Quick Start – Lane Detection and Autonomous Driving
 
