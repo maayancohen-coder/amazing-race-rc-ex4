@@ -24,7 +24,7 @@ import cv2
 import numpy as np
 
 from sim.simulator import Simulator
-from sim.track import Track
+from sim.track import STYLES, Track
 
 
 # Key codes -> actions. Arrow keys work with any keyboard language;
@@ -88,7 +88,7 @@ def telemetry_panel(sim: Simulator, fps: float, height: int) -> np.ndarray:
 def main():
     parser = argparse.ArgumentParser(description="FPV RC car simulator")
     parser.add_argument("--track", default="oval", choices=Track.available())
-    parser.add_argument("--style", default="white", choices=["white", "black"])
+    parser.add_argument("--style", default="white", choices=sorted(STYLES))
     parser.add_argument("--obstacles", action="store_true", help="place the track's obstacles")
     parser.add_argument("--auto", action="store_true", help="ground-truth autopilot (simulator test only)")
     parser.add_argument("--headless", action="store_true", help="no window (use with --auto)")

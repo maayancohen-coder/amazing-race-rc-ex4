@@ -21,7 +21,7 @@ import numpy as np
 
 from sim.run_sim import KEYS, telemetry_panel
 from sim.simulator import Simulator
-from sim.track import Track
+from sim.track import STYLES, Track
 from src.controller import Controller
 from src.lane_detector import LaneDetector
 from src.overlay import draw_overlay
@@ -34,7 +34,7 @@ TELEMETRY = ["wheel", "speed", "state", "track_type", "source", "confidence", "o
 def main():
     parser = argparse.ArgumentParser(description="Vision-based autonomous driving in the simulator")
     parser.add_argument("--track", default="oval", choices=Track.available())
-    parser.add_argument("--style", default="white", choices=["white", "black"])
+    parser.add_argument("--style", default="white", choices=sorted(STYLES))
     parser.add_argument("--obstacles", action="store_true")
     parser.add_argument("--laps", type=int, default=0, help="stop after this many laps (0 = never)")
     parser.add_argument("--seconds", type=float, default=0, help="stop after this much simulated time (0 = never)")

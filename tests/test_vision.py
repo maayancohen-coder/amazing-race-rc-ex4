@@ -18,17 +18,18 @@ def frame_at(sim, at=0.02, lateral=0.0, heading_error=0.0):
     return sim.render()
 
 
-@pytest.mark.parametrize("style", ["white", "black"])
-def test_detects_track_type_and_middle_line(style):
+@pytest.mark.parametrize("style, surface", [("white", "white"), ("black", "black"),
+                                            ("pink", "pink"), ("pink_lines", "white")])
+def test_detects_track_type_and_middle_line(style, surface):
     sim = Simulator("oval", style=style)
     lane = LaneDetector().detect(frame_at(sim))
-    assert lane.track_type == style
+    assert lane.track_type == surface
     assert lane.found and lane.source == "dashes"
     assert lane.confidence >= 0.6
     assert abs(lane.offset) < 0.15          # the car is on the middle line
 
 
-@pytest.mark.parametrize("style", ["white", "black"])
+@pytest.mark.parametrize("style", ["white", "black", "pink", "pink_lines"])
 def test_offset_sign(style):
     sim = Simulator("oval", style=style)
     # car 5 cm to the left of the middle line -> the line appears to the right (offset > 0)
@@ -117,7 +118,7 @@ def test_steers_toward_the_line():
     assert 0 <= left.wheel <= 100 and 0 <= right.speed <= 100
 
 
-@pytest.mark.parametrize("style", ["white", "black"])
+@pytest.mark.parametrize("style", ["white", "black", "pink", "pink_lines"])
 def test_vision_only_lap_without_departure(style):
     sim = Simulator("oval", style=style)
     frame, state = sim.reset()
