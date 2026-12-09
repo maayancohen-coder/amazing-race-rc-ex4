@@ -8,6 +8,7 @@
 | 0.3     | 2026-12-06 | Driving modes, racing line, track learning, lane-departure definition |
 | 0.4     | 2026-12-09 | Reverse for recovery (lecturer's recommendation) |
 | 0.5     | 2026-12-09 | Tracks in any color, including pink |
+| 0.6     | 2026-12-09 | Track selection menu, user-defined tracks, track editor |
 
 ---
 
@@ -149,7 +150,11 @@ The system includes:
 ### 3.8 Simulator
 - **FR-26:** The system shall provide a simulator that produces FPV frames visually similar to the real car's video (camera angle, field of view, resolution, track colors).
 - **FR-27:** The simulator shall model the car's response to Wheel and Speed commands, calibrated against the real car.
-- **FR-28:** The simulator shall let the user choose between at least 3 different tracks.
+- **FR-28:** The simulator shall let the user choose between at least 3 different tracks, from a start menu that shows a preview of each track, its length, the style and whether obstacles are on.
+- **FR-62:** Users shall be able to add their own tracks, either by drawing them with the mouse in a track editor or by writing a JSON file; a new track appears in the menu automatically.
+- **FR-63:** Before a track is saved or used, the system shall check it (at least 4 points, length ≥ 2 m, no curve tighter than 20 cm radius, parts of the track at least 45 cm apart) and explain any problem to the user.
+- **FR-64:** The project shall include a step-by-step guide for adding a track (`docs/how-to-add-a-track.md`).
+- **FR-65:** The track editor shall let the user place obstacles on the track.
 - **FR-29:** The simulator shall support placing static obstacles on the track.
 - **FR-49:** The simulator shall provide each track in black, white and pink versions (pink surface with white lines, and white surface with pink lines).
 - **FR-30:** The same control pipeline shall run unchanged on both the simulator and the real car.

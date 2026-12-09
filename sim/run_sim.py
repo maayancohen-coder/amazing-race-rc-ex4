@@ -1,7 +1,7 @@
 """Run the simulator in a window.
 
 Examples (from the repository root):
-    python -m sim.run_sim                          # drive with the keyboard on the oval, white track
+    python -m sim.run_sim                          # choose a track from the menu, drive with the keyboard
     python -m sim.run_sim --track wavy --style black --obstacles
     python -m sim.run_sim --auto                   # ground-truth autopilot (tests the simulator itself)
     python -m sim.run_sim --auto --headless --laps 3   # no window: print lap times and FPS
@@ -23,6 +23,7 @@ import time
 import cv2
 import numpy as np
 
+from sim.menu import choose_track
 from sim.simulator import Simulator
 from sim.track import STYLES, Track
 
@@ -87,7 +88,8 @@ def telemetry_panel(sim: Simulator, fps: float, height: int) -> np.ndarray:
 
 def main():
     parser = argparse.ArgumentParser(description="FPV RC car simulator")
-    parser.add_argument("--track", default="oval", choices=Track.available())
+    parser.add_argument("--track", choices=Track.available(),
+                        help="track name; without it a menu opens to choose the track")
     parser.add_argument("--style", default="white", choices=sorted(STYLES))
     parser.add_argument("--obstacles", action="store_true", help="place the track's obstacles")
     parser.add_argument("--auto", action="store_true", help="ground-truth autopilot (simulator test only)")
@@ -97,6 +99,13 @@ def main():
     parser.add_argument("--record", metavar="FILE.mp4", help="save the FPV video")
     args = parser.parse_args()
 
+    if args.track is None:
+        if args.headless:
+            parser.error("--headless needs --track")
+        choice = choose_track(args.style, args.obstacles)
+        if choice is None:
+            return
+        args.track, args.style, args.obstacles = choice
     sim = Simulator(args.track, style=args.style, obstacles=args.obstacles)
     frame, state = sim.reset()
     dt = 1.0 / args.fps

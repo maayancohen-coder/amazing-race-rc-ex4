@@ -134,11 +134,22 @@ class Track:
         if not path.suffix:
             path = TRACKS_DIR / f"{name}.json"
         data = json.loads(path.read_text(encoding="utf-8"))
-        return cls(data["name"], data["width"], data["points"], data.get("obstacles"))
+        track = cls(data["name"], data["width"], data["points"], data.get("obstacles"))
+        track.points = data["points"]
+        return track
 
     @staticmethod
     def available() -> list:
         return sorted(p.stem for p in TRACKS_DIR.glob("*.json"))
+
+    def save(self, path=None, points=None, obstacles=None) -> Path:
+        """Save the track as JSON (by default in sim/tracks/<name>.json)."""
+        path = Path(path) if path else TRACKS_DIR / f"{self.name}.json"
+        data = {"name": self.name, "width": self.width,
+                "points": [[round(float(x), 3), round(float(y), 3)] for x, y in points],
+                "obstacles": obstacles or []}
+        path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        return path
 
     def _make_obstacle(self, spec: dict) -> Obstacle:
         i = int(spec["at"] * len(self.centerline)) % len(self.centerline)
@@ -168,6 +179,34 @@ class Track:
         rel = np.array([x, y]) - self.centerline[i]
         offset = float(rel @ self.normal_left[i])
         return TrackPosition(i, i * self.SPACING, offset, float(self.heading[i]))
+
+    # Rules every track must follow (see docs/how-to-add-a-track.md)
+    MIN_POINTS = 4
+    MIN_RADIUS = 0.20       # tightest curve allowed [m]; tighter folds the inner boundary over itself
+    MIN_CLEARANCE = 0.45    # distance between two parts of the track [m]; closer and the lines touch
+    MIN_LENGTH = 2.0        # shortest track [m]
+
+    @classmethod
+    def validate_points(cls, points, width: float = 0.30) -> list:
+        """Check a track before it is used. Returns a list of problems (empty = the track is OK)."""
+        if len(points) < cls.MIN_POINTS:
+            return [f"Need at least {cls.MIN_POINTS} points (have {len(points)})"]
+        problems = []
+        track = cls("check", width, points)
+        if track.length < cls.MIN_LENGTH:
+            problems.append(f"Track too short: {track.length:.1f} m (min {cls.MIN_LENGTH} m)")
+        if track.min_radius() < cls.MIN_RADIUS:
+            problems.append(f"Curve too tight: radius {track.min_radius() * 100:.0f} cm "
+                            f"(min {cls.MIN_RADIUS * 100:.0f} cm) - spread the points out")
+        if track.min_clearance() < cls.MIN_CLEARANCE:
+            problems.append(f"Two parts of the track are too close: {track.min_clearance() * 100:.0f} cm "
+                            f"(min {cls.MIN_CLEARANCE * 100:.0f} cm) - or the track crosses itself")
+        return problems
+
+    def tightest_point(self):
+        """(x, y) of the tightest curve, for showing the user where the problem is."""
+        i = int(np.argmax(np.abs(self.curvature)))
+        return tuple(self.centerline[i])
 
     def min_radius(self) -> float:
         return float(1.0 / max(np.abs(self.curvature).max(), 1e-9))
