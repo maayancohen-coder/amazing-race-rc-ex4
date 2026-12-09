@@ -1,0 +1,265 @@
+"""Lane detection: find the dashed middle line and the solid track boundaries in an FPV frame.
+
+Works on both track types without changing settings:
+  - white track: dark lines on light paper
+  - black track: light lines on a dark mat
+The track type is detected from the brightness of the road in front of the car,
+and the image is converted so that the painted lines always come out bright.
+
+Pipeline (per frame):
+  1. resize to a fixed working width, keep only the region below the horizon (ROI)
+  2. detect track type (white / black)
+  3. extract thin painted lines with a morphological top-hat / black-hat filter
+     (large dark or bright areas such as the floor or the mat border are removed)
+  4. split the line pixels into blobs: short blobs = dashes, long thin blobs = solid lines
+  5. chain the dashes from the bottom of the image upwards -> the middle line
+  6. fit a curve x = f(y) through the chain; fall back to the boundaries if dashes are missing
+All positions in the result are in pixels of the ORIGINAL frame.
+"""
+
+from dataclasses import dataclass, field
+
+import cv2
+import numpy as np
+
+
+@dataclass
+class DetectorConfig:
+    work_width: int = 424            # frames are resized to this width for processing
+    roi_top: float = 0.52            # top of the region of interest, as a fraction of image height
+    line_kernel: int = 21            # top-hat kernel size [px at work width]; wider than a line, narrower than the floor
+    min_contrast: int = 35           # minimum line-vs-background contrast (0-255)
+    dash_max_length: int = 50        # blobs longer than this are not dashes [px]
+    solid_min_length: int = 55       # blobs at least this long and thin are solid lines [px]
+    max_link_gap: int = 100          # max vertical gap between two consecutive dashes [px]
+    reference_row: float = 0.92      # row where the car's lateral offset is measured
+    lookahead_row: float = 0.66      # row used to anticipate the upcoming curve
+    horizon_band: float = 0.08       # ignore dashes in this top part of the ROI (far clutter near the horizon)
+    max_ring_saturation: int = 70    # dashes are surrounded by grey road; kerbs are surrounded by color
+
+
+@dataclass
+class LaneResult:
+    track_type: str = "unknown"      # "white" or "black"
+    found: bool = False              # a middle line estimate exists
+    confidence: float = 0.0          # 0..1
+    source: str = "none"             # "dashes", "boundaries" or "none"
+    dashes: list = field(default_factory=list)        # dash centers in the chain [(x, y)]
+    middle_curve: list = field(default_factory=list)  # points along the fitted middle line [(x, y)]
+    left_boundary: list = field(default_factory=list)
+    right_boundary: list = field(default_factory=list)
+    offset: float = 0.0              # middle line x at the reference row, -1 (left edge) .. +1 (right edge)
+    lookahead: float = 0.0           # middle line x at the lookahead row, same scale
+    heading: float = 0.0             # lookahead - offset: >0 the line goes to the right ahead of the car
+    road_uniformity: float = 0.0     # how uniform the road surface in front of the car is (0..1)
+    reference_y: int = 0
+    lookahead_y: int = 0
+
+
+class LaneDetector:
+    def __init__(self, cfg: DetectorConfig = None):
+        self.cfg = cfg or DetectorConfig()
+        self._prev_x = None   # last middle-line x at the reference row (work coordinates)
+
+    # ------------------------------------------------------------------ public
+    def detect(self, frame: np.ndarray) -> LaneResult:
+        cfg = self.cfg
+        h0, w0 = frame.shape[:2]
+        scale = cfg.work_width / w0
+        W, H = cfg.work_width, int(round(h0 * scale))
+        small = cv2.resize(frame, (W, H), interpolation=cv2.INTER_AREA)
+        top = int(H * cfg.roi_top)
+        roi = small[top:]
+        gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
+        saturation = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV)[:, :, 1]
+
+        result = LaneResult()
+        result.track_type = self._track_type(gray)
+        mask = self._line_mask(gray, result.track_type)
+
+        dashes, solids = self._blobs(mask, saturation)
+        ref_y = int(H * cfg.reference_row) - top
+        look_y = int(H * cfg.lookahead_row) - top
+        chain = self._chain(dashes, ref_y)
+
+        left, right = self._split_boundaries(solids, chain, W)
+        fit, source = self._fit_middle(chain, left, right)
+
+        def to_frame(points):
+            return [(float(x / scale), float((y + top) / scale)) for x, y in points]
+
+        result.dashes = to_frame([(d[0], d[1]) for d in chain])
+        result.left_boundary = to_frame(left)
+        result.right_boundary = to_frame(right)
+        result.reference_y = int((ref_y + top) / scale)
+        result.lookahead_y = int((look_y + top) / scale)
+
+        if fit is None:
+            self._prev_x = None
+            return result
+
+        y_min = min([p[1] for p in chain] + [look_y]) if chain else look_y
+        ys = np.linspace(y_min, gray.shape[0] - 1, 25)
+        result.middle_curve = to_frame(zip(np.polyval(fit, ys), ys))
+        x_ref, x_look = np.polyval(fit, ref_y), np.polyval(fit, look_y)
+        result.offset = float((x_ref - W / 2) / (W / 2))
+        result.lookahead = float((x_look - W / 2) / (W / 2))
+        result.heading = result.lookahead - result.offset
+        result.found = True
+        result.source = source
+        result.road_uniformity = self._road_uniformity(gray, mask, x_ref)
+        result.confidence = self._confidence(len(chain), bool(left), bool(right), source,
+                                             result.road_uniformity)
+        self._prev_x = x_ref
+        return result
+
+    # --------------------------------------------------------------- internals
+    @staticmethod
+    def _track_type(gray: np.ndarray) -> str:
+        h, w = gray.shape
+        road = gray[h // 2:, w // 4: 3 * w // 4]   # the area right in front of the car
+        return "white" if np.median(road) > 110 else "black"
+
+    @staticmethod
+    def _road_uniformity(gray, mask, x_center) -> float:
+        """Fraction of the road around the middle line (lines excluded) whose brightness is close to the median.
+
+        A real track surface is uniform; when the camera sees something else
+        (the car flipped, a wall, a person) this value drops. The patch follows
+        the middle line, so curves (where the border enters the image) do not lower it.
+        """
+        h, w = gray.shape
+        x0 = int(np.clip(x_center - w / 8, 0, w - 1))
+        x1 = int(np.clip(x_center + w / 8, x0 + 1, w))
+        road = gray[h // 2:, x0:x1]
+        free = road[mask[h // 2:, x0:x1] == 0]
+        if free.size == 0:
+            return 0.0
+        return float(np.mean(np.abs(free.astype(int) - int(np.median(free))) < 25))
+
+    @staticmethod
+    def _confidence(n_dashes, has_left, has_right, source, uniformity) -> float:
+        if source == "dashes":
+            base = {0: 0.0, 1: 0.2, 2: 0.45}.get(n_dashes, 0.65)
+        else:
+            base = 0.35
+        conf = base + 0.175 * has_left + 0.175 * has_right
+        if uniformity < 0.6:
+            conf *= 0.3
+        return float(min(1.0, conf))
+
+    def _line_mask(self, gray: np.ndarray, track_type: str) -> np.ndarray:
+        k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (self.cfg.line_kernel, self.cfg.line_kernel))
+        op = cv2.MORPH_BLACKHAT if track_type == "white" else cv2.MORPH_TOPHAT
+        lines = cv2.morphologyEx(gray, op, k)          # thin dark (or bright) features only
+        _, mask = cv2.threshold(lines, self.cfg.min_contrast, 255, cv2.THRESH_BINARY)
+        return cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
+
+    def _blobs(self, mask: np.ndarray, saturation: np.ndarray):
+        """Split line pixels into dashes [(x, y, size)] and solid lines [array of points]."""
+        n, labels, stats, centroids = cv2.connectedComponentsWithStats(mask, connectivity=8)
+        dashes, solids = [], []
+        min_y = self.cfg.horizon_band * mask.shape[0]
+        H, W = mask.shape
+        for i in range(1, n):
+            x, y, w, h, area = stats[i]
+            if area < 6:
+                continue
+            length = max(w, h)
+            if length >= self.cfg.solid_min_length and area < 0.5 * w * h + 4 * length:
+                ys, xs = np.nonzero(labels[y:y + h, x:x + w] == i)
+                pts = np.column_stack([xs + x, ys + y])
+                solids.append(pts[np.argsort(pts[:, 1])][:: max(1, len(pts) // 60)])
+            elif length <= self.cfg.dash_max_length and area >= 6 and min(w, h) >= 2:
+                cx, cy = centroids[i]
+                if cy < min_y:
+                    continue
+                # look at the ring of pixels around the blob: a middle-line dash sits on grey road,
+                # a kerb stripe sits next to red / orange
+                x0, y0 = max(0, x - 4), max(0, y - 4)
+                x1, y1 = min(W, x + w + 4), min(H, y + h + 4)
+                ring = labels[y0:y1, x0:x1] != i
+                if saturation[y0:y1, x0:x1][ring].mean() > self.cfg.max_ring_saturation:
+                    continue
+                dashes.append((float(cx), float(cy), float(np.sqrt(area))))
+        return dashes, solids
+
+    def _chain(self, dashes, ref_y):
+        """Link dashes from the bottom of the image upwards into one middle line."""
+        if not dashes:
+            return []
+        W = self.cfg.work_width
+        expected_x = self._prev_x if self._prev_x is not None else W / 2
+        # start: a dash in the lower part of the ROI, close to where the middle line was last frame
+        lower = [d for d in dashes if d[1] > ref_y * 0.35]
+        if not lower:
+            return []
+        start = min(lower, key=lambda d: abs(d[0] - expected_x) - 0.6 * d[1])
+        if abs(start[0] - expected_x) > W * (0.45 if self._prev_x is None else 0.3):
+            return []
+        chain = [start]
+        dx_prev = 0.0
+        while True:
+            cx, cy, size = chain[-1]
+            best, best_cost = None, None
+            for d in dashes:
+                dy = cy - d[1]
+                if dy <= 2 or dy > self.cfg.max_link_gap:
+                    continue
+                predicted = cx + dx_prev * dy
+                dx = d[0] - predicted
+                if abs(dx) > 0.8 * dy + 12 or d[2] > size * 1.6 + 2:
+                    continue  # too far sideways, or bigger than the dash below it (should shrink with distance)
+                cost = abs(dx) + 0.3 * dy
+                if best_cost is None or cost < best_cost:
+                    best, best_cost = d, cost
+            if best is None or len(chain) >= 10:
+                break
+            dx_prev = 0.7 * dx_prev + 0.3 * (best[0] - cx) / max(cy - best[1], 1)
+            chain.append(best)
+        return chain
+
+    @staticmethod
+    def _split_boundaries(solids, chain, W):
+        """Pick the main solid line on each side of the middle line."""
+        if not solids:
+            return [], []
+        if chain:
+            xs = np.array([c[0] for c in chain])
+            ys = np.array([c[1] for c in chain])
+            fit = np.polyfit(ys, xs, 1) if len(chain) >= 2 else np.array([0.0, xs[0]])
+        else:
+            fit = np.array([0.0, W / 2])
+        left, right = [], []
+        for pts in solids:
+            mid_x = np.polyval(fit, pts[:, 1])
+            side = np.median(pts[:, 0] - mid_x)
+            (left if side < 0 else right).append(pts)
+        # prefer the line that comes closest to the car (lowest in the image) and is long
+        pick = lambda group: max(group, key=lambda p: p[:, 1].max() + 0.5 * len(p)).tolist() if group else []
+        return pick(left), pick(right)
+
+    @staticmethod
+    def _fit_middle(chain, left, right):
+        if len(chain) >= 3:
+            ys = np.array([c[1] for c in chain])
+            xs = np.array([c[0] for c in chain])
+            deg = 2 if ys.max() - ys.min() > 40 else 1
+            fit = np.polyfit(ys, xs, deg)
+            return (fit if deg == 2 else np.array([0.0, *fit])), "dashes"
+        if len(chain) == 2:
+            (x1, y1, _), (x2, y2, _) = chain
+            slope = (x2 - x1) / (y2 - y1)
+            return np.array([0.0, slope, x1 - slope * y1]), "dashes"
+        if left and right:
+            l, r = np.array(left, float), np.array(right, float)
+            y_lo, y_hi = max(l[:, 1].min(), r[:, 1].min()), min(l[:, 1].max(), r[:, 1].max())
+            if y_hi - y_lo > 10:
+                ys = np.linspace(y_lo, y_hi, 10)
+                lx = np.interp(ys, *np.array(sorted(zip(l[:, 1], l[:, 0]))).T)
+                rx = np.interp(ys, *np.array(sorted(zip(r[:, 1], r[:, 0]))).T)
+                fit = np.polyfit(ys, (lx + rx) / 2, 1)
+                return np.array([0.0, *fit]), "boundaries"
+        if len(chain) == 1:
+            return np.array([0.0, 0.0, chain[0][0]]), "dashes"
+        return None, "none"

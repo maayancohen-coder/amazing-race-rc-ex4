@@ -75,12 +75,29 @@ python -m pytest                                          # run the tests (pip i
 
 Available tracks: `oval`, `wavy`, `chicane` – each in a `white` and a `black` version.
 
+## Quick Start – Lane Detection and Autonomous Driving
+
+```bash
+python -m src.process_video data/fpv/4.mp4 --show         # overlay on a real FPV video -> results/4/
+python -m src.drive_sim --track wavy --style black         # the car drives itself in the simulator (camera only)
+python -m src.drive_sim --track oval --laps 2 --record     # record a race -> results/sim_oval_white/
+```
+
+Each processed video / race produces `overlay.mp4`, `commands.csv` (`time, frame, wheel, speed`,
+one row per original frame, with the real frame timestamp) and `telemetry.csv`.
+
+**How it works:** the detector keeps only the area below the horizon, detects the track type
+(white / black), extracts thin painted lines with a top-hat filter, separates short blobs (dashes)
+from long ones (solid boundaries), chains the dashes from the bottom up into the middle line and
+fits a curve through them. The controller steers toward the middle line a bit ahead of the car,
+slows down in curves, and applies the fail-safe when the lane is lost.
+
 ## Project Structure
 
 | Folder     | Contents                                              |
 |------------|-------------------------------------------------------|
 | `docs/`    | SRS, simulation review, testing strategy              |
-| `src/`     | Lane detection, obstacle detection and control loop   |
+| `src/`     | Lane detection, controller, overlay, recording        |
 | `sim/`     | Simulator, tracks and telemetry display               |
 | `results/` | Sample CSV logs and overlay videos                    |
 | `tests/`   | Automated tests                                       |
