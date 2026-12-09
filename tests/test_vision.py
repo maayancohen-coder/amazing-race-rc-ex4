@@ -59,6 +59,48 @@ def test_fail_safe_slows_then_stops_then_resumes():
     assert cmd.state == "drive" and cmd.speed > 0                        # FR-17
 
 
+def test_recovery_stops_then_reverses_then_gives_up():
+    ctl = Controller()
+    dt = 1 / 30
+    ctl.step(LaneResult(found=True, confidence=1.0, lookahead=0.2), dt)
+    states = [ctl.step(LaneResult(found=False), dt) for _ in range(150)]   # 5 seconds without a lane
+    names = [c.state for c in states]
+    first_reverse = names.index("reverse")
+    assert "stop" in names[:first_reverse]                              # neutral pause before reversing
+    assert all(c.speed < 0 for c in states if c.state == "reverse")
+    assert max(-c.speed for c in states) <= ctl.cfg.reverse_speed
+    assert names[-1] == "stop" and states[-1].speed == 0                # gives up after reverse_max_seconds
+
+
+def test_no_reverse_when_disabled():
+    ctl = Controller()
+    ctl.cfg.allow_reverse = False
+    cmds = [ctl.step(LaneResult(found=False), 1 / 30) for _ in range(150)]
+    assert all(c.speed >= 0 for c in cmds)
+
+
+def test_recovers_lane_with_reverse_in_simulator():
+    """Car pointed off the track: it stops, backs up, finds the lane and drives on (FR-57)."""
+    sim = Simulator("oval")
+    sim.reset()
+    i = int(0.05 * len(sim.track.centerline))
+    x, y = sim.track.centerline[i]
+    heading = float(sim.track.heading[i] - math.radians(60))
+    sim.state.x = sim.car.state.x = float(x)
+    sim.state.y = sim.car.state.y = float(y)
+    sim.state.heading = sim.car.state.heading = heading
+    frame = sim.render()
+    detector, controller = LaneDetector(), Controller()
+    states = []
+    for _ in range(300):
+        cmd = controller.step(detector.detect(frame), 1 / 30)
+        states.append(cmd.state)
+        frame, state = sim.step(cmd.wheel, cmd.speed, 1 / 30)
+    assert "reverse" in states
+    assert states[-1] == "drive"
+    assert abs(state.offset) < 0.05     # back on the middle line
+
+
 def test_emergency_stop():
     ctl = Controller()
     ctl.emergency_stop = True

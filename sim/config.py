@@ -26,6 +26,7 @@ class CarConfig:
     max_steer: float = 30.0          # steering angle at Wheel = 0% / 100% [deg]
     max_speed: float = 1.2           # speed at Speed = 100% [m/s]
     speed_time_constant: float = 0.25  # how fast the speed follows the command [s]
+    max_reverse: float = 50.0        # strongest reverse command allowed [%] (Speed = -50%)
 
 
 @dataclass

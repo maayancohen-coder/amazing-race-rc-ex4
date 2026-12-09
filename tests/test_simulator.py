@@ -36,9 +36,17 @@ def test_wheel_above_50_turns_right():
     assert car.state.heading < 0  # clockwise = right
 
 
-def test_commands_are_clamped_and_no_reverse():
-    assert Car.clamp_commands(-20, -50) == (0.0, 0.0)
+def test_commands_are_clamped():
+    assert Car.clamp_commands(-20, -80, max_reverse=50) == (0.0, -50.0)
     assert Car.clamp_commands(150, 300) == (100.0, 100.0)
+
+
+def test_negative_speed_drives_backwards():
+    car = Car(CarConfig(), 0.0, 0.0, 0.0)
+    for _ in range(60):
+        car.step(wheel=50, speed=-30, dt=1 / 30)
+    assert car.state.x < -0.1
+    assert car.state.speed < 0
 
 
 @pytest.mark.parametrize("style", ["white", "black"])

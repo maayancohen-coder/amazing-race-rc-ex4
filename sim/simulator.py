@@ -65,7 +65,7 @@ class Simulator:
         return self.render(), self.state
 
     def step(self, wheel: float, speed: float, dt: float = 1 / 30):
-        wheel, speed = Car.clamp_commands(wheel, speed)
+        wheel, speed = Car.clamp_commands(wheel, speed, self.cfg.car.max_reverse)
         car = self.car.step(wheel, speed, dt)
         st = self.state
         st.time += dt

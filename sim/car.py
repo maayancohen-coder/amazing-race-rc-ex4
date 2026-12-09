@@ -1,7 +1,8 @@
 """Car dynamics: a kinematic bicycle model driven by Wheel and Speed commands.
 
 Wheel: 0% = full left, 50% = straight, 100% = full right.
-Speed: 0% = stop, 100% = max speed. No reverse.
+Speed: 0% = stop, 100% = max forward speed, negative values = reverse
+(limited to -max_reverse %).
 The pose (x, y) is the middle of the rear axle; heading is measured
 counter-clockwise from the world x axis.
 """
@@ -27,12 +28,12 @@ class Car:
         self.state = CarState(x, y, heading)
 
     @staticmethod
-    def clamp_commands(wheel: float, speed: float):
-        return min(max(wheel, 0.0), 100.0), min(max(speed, 0.0), 100.0)
+    def clamp_commands(wheel: float, speed: float, max_reverse: float = CarConfig.max_reverse):
+        return min(max(wheel, 0.0), 100.0), min(max(speed, -max_reverse), 100.0)
 
     def step(self, wheel: float, speed: float, dt: float) -> CarState:
-        wheel, speed = self.clamp_commands(wheel, speed)
         cfg, st = self.cfg, self.state
+        wheel, speed = self.clamp_commands(wheel, speed, cfg.max_reverse)
 
         # Wheel > 50% steers right, which is a negative (clockwise) angle
         st.steer = -(wheel - 50.0) / 50.0 * math.radians(cfg.max_steer)

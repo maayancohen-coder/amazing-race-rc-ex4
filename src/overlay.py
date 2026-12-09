@@ -63,7 +63,7 @@ def draw_overlay(frame, lane, command, extra_lines=(), mode="Center"):
     # fail-safe banner (FR-22)
     if command.state != "drive":
         label = {"slow": "FAIL-SAFE: LANE LOST - SLOWING", "stop": "FAIL-SAFE: LANE LOST - STOPPED",
-                 "e-stop": "EMERGENCY STOP"}[command.state]
+                 "reverse": "RECOVERY: REVERSING TO FIND THE LANE", "e-stop": "EMERGENCY STOP"}[command.state]
         (tw, th), _ = cv2.getTextSize(label, FONT, 0.9 * s, 2)
         x0 = (w - tw) // 2
         cv2.rectangle(out, (x0 - 10, h // 2 - th - 12), (x0 + tw + 10, h // 2 + 10), RED, -1)

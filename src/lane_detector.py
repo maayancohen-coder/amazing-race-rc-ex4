@@ -60,6 +60,8 @@ class LaneDetector:
     def __init__(self, cfg: DetectorConfig = None):
         self.cfg = cfg or DetectorConfig()
         self._prev_x = None   # last middle-line x at the reference row (work coordinates)
+        self._track_type = None   # track type stays the same unless the new type is seen for a while
+        self._type_streak = 0
 
     # ------------------------------------------------------------------ public
     def detect(self, frame: np.ndarray) -> LaneResult:
@@ -74,7 +76,7 @@ class LaneDetector:
         saturation = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV)[:, :, 1]
 
         result = LaneResult()
-        result.track_type = self._track_type(gray)
+        result.track_type = self._stable_track_type(self._classify_track(gray))
         mask = self._line_mask(gray, result.track_type)
 
         dashes, solids = self._blobs(mask, saturation)
@@ -114,8 +116,22 @@ class LaneDetector:
         return result
 
     # --------------------------------------------------------------- internals
+    def _stable_track_type(self, seen: str) -> str:
+        """Change the track type only after it was seen in 10 frames in a row.
+
+        In a sharp curve the camera can see mostly the border (orange / floor), which
+        would flip a single-frame decision.
+        """
+        if self._track_type is None or seen == self._track_type:
+            self._track_type, self._type_streak = seen, 0
+        else:
+            self._type_streak += 1
+            if self._type_streak >= 10:
+                self._track_type, self._type_streak = seen, 0
+        return self._track_type
+
     @staticmethod
-    def _track_type(gray: np.ndarray) -> str:
+    def _classify_track(gray: np.ndarray) -> str:
         h, w = gray.shape
         road = gray[h // 2:, w // 4: 3 * w // 4]   # the area right in front of the car
         return "white" if np.median(road) > 110 else "black"
@@ -185,21 +201,31 @@ class LaneDetector:
         return dashes, solids
 
     def _chain(self, dashes, ref_y):
-        """Link dashes from the bottom of the image upwards into one middle line."""
+        """Link dashes from the bottom of the image upwards into one middle line.
+
+        Several starting dashes are tried (the ones closest to where the line was
+        in the previous frame, preferring dashes near the car); the longest chain wins.
+        """
         if not dashes:
             return []
         W = self.cfg.work_width
         expected_x = self._prev_x if self._prev_x is not None else W / 2
-        # start: a dash in the lower part of the ROI, close to where the middle line was last frame
-        lower = [d for d in dashes if d[1] > ref_y * 0.35]
+        max_jump = W * (0.45 if self._prev_x is None else 0.3)
+        lower = [d for d in dashes if d[1] > ref_y * 0.35 and abs(d[0] - expected_x) <= max_jump]
         if not lower:
             return []
-        start = min(lower, key=lambda d: abs(d[0] - expected_x) - 0.6 * d[1])
-        if abs(start[0] - expected_x) > W * (0.45 if self._prev_x is None else 0.3):
-            return []
+        starts = sorted(lower, key=lambda d: abs(d[0] - expected_x) - 0.6 * d[1])[:4]
+        best_chain = []
+        for start in starts:
+            chain = self._grow_chain(start, dashes)
+            if len(chain) > len(best_chain):
+                best_chain = chain
+        return best_chain
+
+    def _grow_chain(self, start, dashes):
         chain = [start]
         dx_prev = 0.0
-        while True:
+        while len(chain) < 10:
             cx, cy, size = chain[-1]
             best, best_cost = None, None
             for d in dashes:
@@ -213,7 +239,7 @@ class LaneDetector:
                 cost = abs(dx) + 0.3 * dy
                 if best_cost is None or cost < best_cost:
                     best, best_cost = d, cost
-            if best is None or len(chain) >= 10:
+            if best is None:
                 break
             dx_prev = 0.7 * dx_prev + 0.3 * (best[0] - cx) / max(cy - best[1], 1)
             chain.append(best)
@@ -249,6 +275,8 @@ class LaneDetector:
             return (fit if deg == 2 else np.array([0.0, *fit])), "dashes"
         if len(chain) == 2:
             (x1, y1, _), (x2, y2, _) = chain
+            if abs(y2 - y1) < 15:   # too close together to give a reliable direction
+                return np.array([0.0, 0.0, (x1 + x2) / 2]), "dashes"
             slope = (x2 - x1) / (y2 - y1)
             return np.array([0.0, slope, x1 - slope * y1]), "dashes"
         if left and right:

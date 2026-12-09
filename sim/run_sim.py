@@ -7,7 +7,7 @@ Examples (from the repository root):
     python -m sim.run_sim --auto --headless --laps 3   # no window: print lap times and FPS
 
 Keys (click the simulator window first):
-      Up/Down or W/S = faster/slower, Left/Right or A/D = steer,
+      Up/Down or W/S = faster/slower (keep pressing Down to reverse), Left/Right or A/D = steer,
       SPACE = center wheel and stop, R = reset, Q or ESC = quit.
       Arrow keys work with any keyboard language (Hebrew or English).
 
@@ -140,7 +140,7 @@ def main():
         elif action == "faster":
             speed = min(100.0, speed + 10)
         elif action == "slower":
-            speed = max(0.0, speed - 10)
+            speed = max(-sim.cfg.car.max_reverse, speed - 10)   # below 0 = reverse
         elif action == "left":
             wheel = max(0.0, wheel - 10)
         elif action == "right":

@@ -12,7 +12,7 @@ crossing the track boundaries; the minimal requirement is one full lap in under 
 
 The system receives video frames as input and outputs two control commands
 per frame: **Wheel** (steering, e.g. 50% = straight, 55% = slightly right) and
-**Speed** (forward only, no reverse). All control decisions are made by the
+**Speed** (forward; reverse only to recover after losing the lane). All control decisions are made by the
 computer — there is no human in the loop.
 
 ## Key Goals
@@ -29,7 +29,7 @@ computer — there is no human in the loop.
 - **Adaptive speed** – slow down before curves and speed up on straights to maximize laps.
 - **Driving modes** – Center (default), Racing line (out-in-out through curves, using a track map
   learned on the first lap), and Road (stay on the right side, like a real road).
-- **Fail-safe** – slow down and stop automatically when the lane is lost.
+- **Fail-safe and recovery** – slow down and stop when the lane is lost, then back up to find it again.
 - **Debrief mode** – replay each race with the overlay video synchronized to its telemetry.
 
 ## Scope
@@ -51,7 +51,7 @@ computer — there is no human in the loop.
 - A testing strategy and a live demo in class
 
 ### Out of scope
-- Driving in reverse
+- Racing in reverse (reverse is used only for recovery)
 - Racing against other cars on the same track
 - Hardware modifications to the RC car
 - Driving outside a marked track (open roads, unmarked surfaces)

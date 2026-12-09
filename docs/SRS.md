@@ -6,6 +6,7 @@
 | 0.1     | 2026-12-06 | Initial draft |
 | 0.2     | 2026-12-06 | Support for both black and white tracks |
 | 0.3     | 2026-12-06 | Driving modes, racing line, track learning, lane-departure definition |
+| 0.4     | 2026-12-09 | Reverse for recovery (lecturer's recommendation) |
 
 ---
 
@@ -36,7 +37,8 @@ The system includes:
 |------|---------|
 | FPV | First-Person View – video from a camera mounted on the car |
 | Wheel | Steering command in %: 0% = full left, 50% = straight, 100% = full right |
-| Speed | Forward speed command in %: 0% = stop, 100% = maximum speed (no reverse) |
+| Speed | Speed command in %: 0% = stop, 100% = maximum forward speed, negative = reverse (down to -50%) |
+| Recovery | Backing up after the lane was lost, to find it again (FR-57) |
 | Middle line | The dashed line in the middle of the track |
 | Track boundaries | The two solid lines at the edges of the track |
 | Drivable area | The whole area between the two track boundaries (both sides of the middle line) |
@@ -81,7 +83,7 @@ The system includes:
 
 ### 2.3 Constraints
 - C-1: Control must be fully autonomous; no human input while the car is driving.
-- C-2: Forward driving only; no reverse.
+- C-2: Racing is done driving forward. Reverse is used only for recovery (FR-57) and in manual driving.
 - C-3: The system must run on a standard student laptop (no dedicated GPU required).
 - C-4: The solution must work in a live demo in class.
 - C-5: The user interface must follow the KISS principle.
@@ -119,13 +121,13 @@ The system includes:
 
 ### 3.4 Control
 - **FR-11:** The system shall compute a Wheel command (0–100%) and a Speed command (0–100%) for every processed frame.
-- **FR-12:** The system shall never issue a reverse command.
+- **FR-12:** The system shall issue a reverse command (Speed < 0) only during recovery (FR-57) or in manual driving, never while racing normally.
 - **FR-13 (Adaptive speed):** The system shall reduce Speed before and during curves and increase Speed on straight segments, based on the curvature ahead.
 - **FR-14:** The system shall send the commands to the car (or to the simulator) without any human input.
 
 ### 3.5 Fail-safe
 - **FR-15:** If the lane is not detected (or confidence is below threshold) for more than 5 consecutive frames, the system shall reduce Speed to at most 20%.
-- **FR-16:** If the lane is not detected for more than 1 second, the system shall stop the car (Speed = 0%).
+- **FR-16:** If the lane is not detected for more than 1 second, the system shall stop the car (Speed = 0%) and start recovery (FR-57).
 - **FR-17:** The system shall resume normal driving automatically once the lane is detected again with sufficient confidence.
 - **FR-18:** The operator shall be able to trigger an emergency stop from the app at any time.
 
@@ -186,6 +188,13 @@ The system includes:
 
 ---
 
+### 3.15 Recovery with Reverse
+- **FR-57:** After stopping because the lane was lost (FR-16), the system shall wait at Speed 0% for a short pause, then reverse at no more than 30% speed with the last forward steering angle, retracing its path back toward the track, for at most 1.5 seconds.
+- **FR-58:** During recovery, as soon as the lane is detected with sufficient confidence, the system shall switch back to driving forward.
+- **FR-59:** If the lane is not found by the end of the reverse period, the system shall stop and wait until the lane is detected again.
+- **FR-60:** Reverse shall be possible in manual driving (simulator and app), limited to -50% speed.
+- **FR-61:** Recovery with reverse shall be configurable (on / off) without code changes.
+
 ## 4. Non-Functional Requirements
 
 ### 4.1 Performance
@@ -214,8 +223,9 @@ The system includes:
 ## 5. External Interfaces
 
 ### 5.1 RC Car
+- Reverse: many RC speed controllers require a pause at neutral (or a brake-neutral-reverse sequence) before reversing; the neutral pause in FR-57 covers this and will be verified on the real car.
 - Input: FPV video stream from the car's camera.
-- Output: Wheel (0–100%) and Speed (0–100%) commands.
+- Output: Wheel (0–100%) and Speed (−50% to 100%; negative = reverse) commands.
 - Protocol, command range mapping and update rate: **to be specified once the car is received** (see A-4).
 
 ### 5.2 Smartphone Web App
@@ -249,3 +259,4 @@ The system includes:
 | AC-11 | In Racing line mode, the average lap time is shorter than in Center mode on the same track, with no lane departures | FR-51, FR-52 |
 | AC-12 | From the second lap on, using the track map yields a shorter lap time than vision-only driving | FR-54, FR-55 |
 | AC-13 | When the track is changed between laps, the system detects the mismatch and continues with vision-only driving | FR-56 |
+| AC-14 | A car pointed off the track stops, reverses, finds the lane and continues driving forward | FR-57, FR-58 |
