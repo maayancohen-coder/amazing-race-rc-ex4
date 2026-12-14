@@ -17,6 +17,8 @@ class CameraConfig:
     pitch_down: float = -3.0         # camera tilt below the horizon [deg]; negative = tilted up
     forward_offset: float = 0.03     # camera position ahead of the rear axle [m]
     max_view_distance: float = 3.0   # ground beyond this distance is not drawn [m]
+    delay: float = 0.0               # video delay [s]: the program gets the picture from this long ago, like the
+                                     # real car's WiFi camera (measure it with src/measure_latency.py)
 
 
 @dataclass
@@ -27,6 +29,7 @@ class CarConfig:
     max_speed: float = 1.2           # speed at Speed = 100% [m/s]
     speed_time_constant: float = 0.25  # how fast the speed follows the command [s]
     max_reverse: float = 50.0        # strongest reverse command allowed [%] (Speed = -50%)
+    grip: float = 2.5                # max sideways acceleration before the tires slide [m/s^2]
 
 
 @dataclass

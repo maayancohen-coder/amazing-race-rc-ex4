@@ -20,6 +20,7 @@ class CarState:
     heading: float
     speed: float = 0.0   # [m/s]
     steer: float = 0.0   # front wheel angle, positive = left [rad]
+    sliding: bool = False  # turning harder than the tires can hold (too fast for the curve)
 
 
 class Car:
@@ -44,6 +45,13 @@ class Car:
 
         st.x += st.speed * math.cos(st.heading) * dt
         st.y += st.speed * math.sin(st.heading) * dt
-        st.heading += st.speed / cfg.wheelbase * math.tan(st.steer) * dt
+        yaw_rate = st.speed / cfg.wheelbase * math.tan(st.steer)
+        # tire grip: the car cannot turn sharper than grip / speed allows - too fast in a curve
+        # and it slides wide (understeer), like a real car
+        max_yaw = cfg.grip / max(abs(st.speed), 1e-3)
+        st.sliding = abs(yaw_rate) > max_yaw
+        if st.sliding:
+            yaw_rate = math.copysign(max_yaw, yaw_rate)
+        st.heading += yaw_rate * dt
         st.heading = math.atan2(math.sin(st.heading), math.cos(st.heading))
         return st

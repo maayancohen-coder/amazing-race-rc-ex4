@@ -37,6 +37,12 @@ class DetectorConfig:
     lookahead_row: float = 0.66      # row used to anticipate the upcoming curve
     horizon_band: float = 0.08       # ignore dashes in this top part of the ROI (far clutter near the horizon)
     max_ring_distance: int = 45      # dashes are surrounded by road color; kerbs are surrounded by other colors
+    # OFF THE TRACK: the color of the track surface is learned in the first frames. If the surface
+    # in front of the car is a different color (the floor next to the mat), the car has left the
+    # track: lines seen there (floor tile seams, cables) are NOT the middle line.
+    off_track_distance: float = 25.0 # color difference from the learned track surface that means "off the track"
+    off_track_frames: int = 3        # frames in a row before the car counts as off the track
+    learn_frames: int = 8            # confident frames used to learn the track surface color
 
 
 @dataclass
@@ -52,7 +58,11 @@ class LaneResult:
     offset: float = 0.0              # middle line x at the reference row, -1 (left edge) .. +1 (right edge)
     lookahead: float = 0.0           # middle line x at the lookahead row, same scale
     heading: float = 0.0             # lookahead - offset: >0 the line goes to the right ahead of the car
+    far: float = 0.0                 # FAR SENSOR: x of the farthest visible point of the middle line, same scale
+    far_distance: float = 0.0        # how far up the image that point is: 0 = at the car, 1 = at the horizon
+    far_y: int = 0                   # row of that point in the frame (for drawing)
     road_uniformity: float = 0.0     # how uniform the road surface in front of the car is (0..1)
+    on_track: bool = True            # False: the surface in front of the car is not the track (e.g. the floor)
     reference_y: int = 0
     lookahead_y: int = 0
 
@@ -60,10 +70,18 @@ class LaneResult:
 class LaneDetector:
     def __init__(self, cfg: DetectorConfig = None):
         self.cfg = cfg or DetectorConfig()
+        self.reset()
+
+    def reset(self):
+        """Forget everything learned (call it when the car is put on a new track)."""
         self._prev_x = None   # last middle-line x at the reference row (work coordinates)
         self._road_color = None   # smoothed Lab color of the road surface
+        self._raw_road = None     # this frame's road color (not smoothed)
         self._track_type = None   # track type stays the same unless the new type is seen for a while
         self._type_streak = 0
+        self._track_color = None  # learned Lab color of the track surface
+        self._learned = 0         # confident frames that went into _track_color
+        self._off_streak = 0      # frames in a row with a surface that is not the track
 
     # ------------------------------------------------------------------ public
     def detect(self, frame: np.ndarray) -> LaneResult:
@@ -79,6 +97,12 @@ class LaneDetector:
         distance = self._color_distance(lab, road)
 
         result = LaneResult()
+        if self._off_track():
+            # the floor next to the track: whatever lines are there, they are not our middle line
+            result.on_track = False
+            result.track_type = self._track_type or "unknown"
+            self._prev_x = None
+            return result
         result.track_type = self._stable_track_type(self._classify_track(road))
         mask = self._line_mask(distance)
 
@@ -115,15 +139,51 @@ class LaneDetector:
         result.offset = float((x_ref - W / 2) / (W / 2))
         result.lookahead = float((x_look - W / 2) / (W / 2))
         result.heading = result.lookahead - result.offset
+        if chain:
+            fx, fy = chain[-1][0], chain[-1][1]
+        else:
+            fx, fy = x_look, look_y
+        result.far = float((fx - W / 2) / (W / 2))
+        result.far_distance = float(np.clip(1 - fy / roi.shape[0], 0, 1))
+        result.far_y = int((fy + top) / scale)
         result.found = True
         result.source = source
         result.road_uniformity = self._road_uniformity(distance, mask, x_ref)
         result.confidence = self._confidence(len(chain), bool(left), bool(right), source,
                                              result.road_uniformity)
         self._prev_x = x_ref
+        self._learn_track_color(result)
         return result
 
     # --------------------------------------------------------------- internals
+    @staticmethod
+    def _surface_difference(c1, c2) -> float:
+        """How different two surface colors are. Brightness counts little (light and shadows change
+        it along the same mat); hue counts more (pink mat vs grey floor)."""
+        d = np.asarray(c1, np.float32) - np.asarray(c2, np.float32)
+        return float(np.sqrt((0.4 * d[0]) ** 2 + (1.5 * d[1]) ** 2 + (1.5 * d[2]) ** 2))
+
+    def _learn_track_color(self, result: LaneResult):
+        """Learn the track surface color from confident frames; afterwards follow slow light changes."""
+        if self._raw_road is None or result.confidence < 0.6 or result.road_uniformity < 0.8:
+            return
+        if self._learned < self.cfg.learn_frames:
+            n = self._learned
+            self._track_color = (self._raw_road.copy() if n == 0 else
+                                 (self._track_color * n + self._raw_road) / (n + 1))
+            self._learned += 1
+        elif self._surface_difference(self._raw_road, self._track_color) < 0.5 * self.cfg.off_track_distance:
+            self._track_color = 0.98 * self._track_color + 0.02 * self._raw_road
+
+    def _off_track(self) -> bool:
+        """True after a few frames in a row whose surface in front of the car is not the track."""
+        if self._learned < self.cfg.learn_frames or self._raw_road is None:
+            return False            # the track color is not known yet
+        if self._surface_difference(self._raw_road, self._track_color) > self.cfg.off_track_distance:
+            self._off_streak += 1
+        else:
+            self._off_streak = 0
+        return self._off_streak >= self.cfg.off_track_frames
     def _stable_track_type(self, seen: str) -> str:
         """Change the track type only after it was seen in 10 frames in a row.
 
@@ -146,6 +206,7 @@ class LaneDetector:
         x1 = int(np.clip(cx + W / 8, x0 + 1, W))
         patch = lab[h // 2:, x0:x1].reshape(-1, 3)
         color = np.median(patch, axis=0).astype(np.float32)
+        self._raw_road = color
         if self._road_color is None or np.linalg.norm(color - self._road_color) > 60:
             self._road_color = color          # first frame, or a big change: take it as is
         else:
@@ -265,15 +326,18 @@ class LaneDetector:
         """
         chain = [start]
         direction = np.array([0.0, -1.0])     # image coordinates: up
+        prev_gap = None
         while len(chain) < 12:
             cx, cy, size = chain[-1]
             best, best_cost, best_v = None, None, None
+            # dashes get closer together with distance: a gap much bigger than the previous one is not the next dash
+            max_gap = self.cfg.max_link_gap if prev_gap is None else min(self.cfg.max_link_gap, max(3 * prev_gap, 25))
             for d in dashes:
                 if d in chain:
                     continue
                 v = np.array([d[0] - cx, d[1] - cy])
                 dist = float(np.hypot(*v))
-                if dist < 3 or dist > self.cfg.max_link_gap:
+                if dist < 3 or dist > max_gap:
                     continue
                 cos = float(v @ direction) / dist
                 if cos < 0.5 or d[2] > size * 1.6 + 2:
@@ -283,6 +347,7 @@ class LaneDetector:
                     best, best_cost, best_v = d, cost, v / dist
             if best is None:
                 break
+            prev_gap = float(np.hypot(best[0] - cx, best[1] - cy))
             direction = 0.6 * direction + 0.4 * best_v
             direction /= np.linalg.norm(direction)
             chain.append(best)

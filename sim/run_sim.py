@@ -26,6 +26,7 @@ import numpy as np
 from sim.menu import choose_track
 from sim.simulator import Simulator
 from sim.track import STYLES, Track
+from sim.violations import LABELS, beep, draw_alert
 
 
 # Key codes -> actions. Arrow keys work with any keyboard language;
@@ -74,15 +75,20 @@ def telemetry_panel(sim: Simulator, fps: float, height: int) -> np.ndarray:
         f"offset: {st.offset * 100:+5.1f} cm",
         f"lap: {st.lap}   lap time: {st.lap_time:5.2f} s",
         f"last lap: {st.lap_times[-1]:5.2f} s" if st.lap_times else "last lap: -",
-        f"departures: {st.departures}   hits: {st.collisions}",
         f"FPS: {fps:4.1f}",
+        "violations:",
     ]
+    counts = sim.violations.counts()
     y = 20 + minimap.shape[0]
     for text in lines:
         cv2.putText(panel, text, (10, y), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (230, 230, 230), 1, cv2.LINE_AA)
         y += 20
-    if st.lane_departure:
-        cv2.putText(panel, "LANE DEPARTURE", (10, y + 5), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 255), 2)
+    for kind, label in LABELS.items():
+        active = kind in sim.violations.active
+        color = (60, 60, 255) if active else ((230, 230, 230) if counts[kind] else (130, 130, 130))
+        cv2.putText(panel, f"  {label.lower()}: {counts[kind]}", (10, y), cv2.FONT_HERSHEY_SIMPLEX, 0.45,
+                    color, 2 if active else 1, cv2.LINE_AA)
+        y += 18
     return panel
 
 
@@ -97,6 +103,7 @@ def main():
     parser.add_argument("--laps", type=int, default=0, help="stop after this many laps (0 = never)")
     parser.add_argument("--fps", type=float, default=30.0, help="simulation frame rate")
     parser.add_argument("--record", metavar="FILE.mp4", help="save the FPV video")
+    parser.add_argument("--sound", action="store_true", help="beep when a violation happens")
     args = parser.parse_args()
 
     if args.track is None:
@@ -121,6 +128,8 @@ def main():
         if args.auto:
             wheel, speed = ground_truth_autopilot(sim)
         frame, state = sim.step(wheel, speed, dt)
+        if state.new_violations and args.sound:
+            beep()
         if writer:
             writer.write(frame)
 
@@ -136,7 +145,8 @@ def main():
                 break
             continue
 
-        view = np.hstack([frame, telemetry_panel(sim, fps, frame.shape[0])])
+        shown = draw_alert(frame, sim.violations.recent(state.time), state.time)
+        view = np.hstack([shown, telemetry_panel(sim, fps, frame.shape[0])])
         cv2.imshow("Amazing Race - simulator", view)
         # wait only for what is left of this frame's time slot, so the loop runs at --fps
         remaining_ms = dt * 1000 - (time.perf_counter() - loop_start) * 1000
@@ -163,7 +173,9 @@ def main():
         cv2.destroyAllWindows()
     print(f"Track: {sim.track.name} ({sim.style}), length {sim.track.length:.2f} m")
     print(f"Laps: {state.lap}  lap times: {[round(t, 2) for t in state.lap_times]}")
-    print(f"Lane departures: {state.departures}  obstacle hits: {state.collisions}")
+    print(sim.violations.summary())
+    for v in sim.violations.log:
+        print(f"  {v.time:7.2f} s  {v.label:15s} {v.detail}")
     print(f"Rendering speed: {fps:.1f} FPS")
 
 

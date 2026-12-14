@@ -1,0 +1,57 @@
+{
+  "best": {
+    "url": "rtsp://172.16.11.1/live/ch00_1",
+    "transport": "udp",
+    "decoder_threads": 1,
+    "resolution": "1280x720",
+    "flashes_seen": 20,
+    "glass_to_glass_ms": 188.3,
+    "min_ms": 154.8,
+    "max_ms": 240.9,
+    "video_fps": 26.6,
+    "longest_gap_ms": 212.6,
+    "time": "2026-12-14T20:40:49"
+  },
+  "all": [
+    {
+      "url": "rtsp://172.16.11.1/live/ch00_1",
+      "transport": "udp",
+      "decoder_threads": 1,
+      "resolution": "1280x720",
+      "flashes_seen": 20,
+      "glass_to_glass_ms": 188.3,
+      "min_ms": 154.8,
+      "max_ms": 240.9,
+      "video_fps": 26.6,
+      "longest_gap_ms": 212.6,
+      "time": "2026-12-14T20:40:49"
+    },
+    {
+      "url": "rtsp://172.16.11.1/live/ch00_1",
+      "transport": "udp",
+      "decoder_threads": 0,
+      "resolution": "1280x720",
+      "flashes_seen": 20,
+      "glass_to_glass_ms": 628.8,
+      "min_ms": 575.9,
+      "max_ms": 744.3,
+      "video_fps": 26.0,
+      "longest_gap_ms": 217.1,
+      "time": "2026-12-14T20:41:08"
+    },
+    {
+      "url": "rtsp://172.16.11.1/live/ch00_1",
+      "transport": "tcp",
+      "decoder_threads": 1,
+      "resolution": "1280x720",
+      "flashes_seen": 0,
+      "glass_to_glass_ms": null,
+      "min_ms": null,
+      "max_ms": null,
+      "video_fps": 458.9,
+      "longest_gap_ms": 4.4,
+      "time": "2026-12-14T20:41:10"
+    },
+    null
+  ]
+}

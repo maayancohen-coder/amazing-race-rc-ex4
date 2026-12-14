@@ -9,6 +9,8 @@
 | 0.4     | 2026-12-09 | Reverse for recovery (lecturer's recommendation) |
 | 0.5     | 2026-12-09 | Tracks in any color, including pink |
 | 0.6     | 2026-12-09 | Track selection menu, user-defined tracks, track editor |
+| 0.7     | 2026-12-09 | Violation alerts in the simulator |
+| 0.8     | 2026-12-14 | Two sensors (near / far), maximum speed with braking before curves, saved track maps, searching instead of stopping when the lane is lost, low-latency video |
 
 ---
 
@@ -130,8 +132,8 @@ The system includes:
 - **FR-14:** The system shall send the commands to the car (or to the simulator) without any human input.
 
 ### 3.5 Fail-safe
-- **FR-15:** If the lane is not detected (or confidence is below threshold) for more than 5 consecutive frames, the system shall reduce Speed to at most 20%.
-- **FR-16:** If the lane is not detected for more than 1 second, the system shall stop the car (Speed = 0%) and start recovery (FR-57).
+- **FR-15:** If the lane is not detected (or confidence is below threshold) for more than 3 consecutive frames, the system shall reduce Speed to the search speed (at most 30%) and steer toward the side where the middle line was last seen ("search").
+- **FR-16:** While searching, the system shall not stop the car (only the emergency stop, FR-18, stops it). Stopping and reversing (FR-57) is an optional recovery strategy, selected with a setting.
 - **FR-17:** The system shall resume normal driving automatically once the lane is detected again with sufficient confidence.
 - **FR-18:** The operator shall be able to trigger an emergency stop from the app at any time.
 
@@ -188,6 +190,9 @@ The system includes:
 - **FR-53:** The system shall detect an upcoming curve and its direction early enough to position the car on the outside before the curve begins, based on the curvature of the middle line in the farthest visible part of the track.
 - **FR-54:** During the first lap, the system shall build a track map (sequence of straights and curves, with direction and curvature).
 - **FR-55:** From the second lap on, the system shall use the track map to plan the racing line and speed ahead of each curve, while vision keeps correcting the car's actual position on the track.
+- **FR-55a:** The system shall tell a full lap from a repeating part of a symmetric track (e.g. half an oval) by checking that the learned lap turns the car by about one full circle.
+- **FR-55b:** Every learned track map shall be saved under the track's name and loaded automatically the next time that track is driven, so a known track is driven with its map from the first lap.
+- **FR-55c:** The system shall use two sensors from the camera image: a near sensor (where the middle line is in front of the car, for steering) and a far sensor (the farthest visible point of the middle line, to detect the next curve and brake before it).
 - **FR-56:** If the car's position does not match the track map (e.g., the track was changed or the car lost its place), the system shall discard the map and fall back to vision-only driving.
 
 ### 3.14 Benchmark
@@ -203,11 +208,18 @@ The system includes:
 - **FR-60:** Reverse shall be possible in manual driving (simulator and app), limited to -50% speed.
 - **FR-61:** Recovery with reverse shall be configurable (on / off) without code changes.
 
+### 3.16 Violation Alerts (Simulator)
+- **FR-66:** The simulator shall detect these violations: lane departure (crossing a solid boundary), off track (leaving the track completely), collision (hitting an obstacle or another car), and wrong way (driving forward against the track direction for more than 0.5 s; backing up during recovery is not a violation).
+- **FR-67:** When a violation starts, the simulator shall alert immediately: a flashing red frame and the violation name on screen for 1.5 s, and optionally a sound.
+- **FR-68:** Each violation shall be counted once when it starts, logged with its time, frame and details, and written to `violations.csv` and to the `violation` column of `telemetry.csv` when the race is recorded.
+- **FR-69:** The dashboard shall show the number of violations of each type during the race, highlighting the ones happening right now, and the race summary shall list them all.
+
 ## 4. Non-Functional Requirements
 
 ### 4.1 Performance
 - **NFR-1:** The pipeline shall process at least 30 frames per second at 640×480 resolution on a standard student laptop.
 - **NFR-2:** End-to-end latency (frame capture → command sent) shall be at most 100 ms, with a median of at most 50 ms.
+- **NFR-2a:** On the real car, video shall be read without buffering (only the newest frame is used), and a new command shall be sent to the car immediately, not only at the next heartbeat. The live view shall show the video frame rate and the longest gap between frames.
 - **NFR-3:** Obstacle detection shall not reduce the processing rate below NFR-1.
 - **NFR-4:** Telemetry shown in the app shall refresh at least 10 times per second.
 - **NFR-5:** Recording (FR-34–FR-37) shall not reduce the processing rate below NFR-1.
@@ -258,7 +270,7 @@ The system includes:
 | AC-2 | On a real FPV video, the middle line is marked in yellow and Wheel/Speed are shown on every frame | FR-3, FR-19, FR-20 |
 | AC-3 | The same controller completes a lap in the simulator on all available tracks | FR-26–FR-30 |
 | AC-4 | The car passes a static obstacle placed on the track without a lane departure | FR-6–FR-9 |
-| AC-5 | Hiding the camera view triggers slow-down and then stop, as specified | FR-15–FR-17 |
+| AC-5 | Hiding the camera view triggers slow-down and a search toward the last seen line, without stopping | FR-15–FR-17 |
 | AC-6 | Each race produces the original video, overlay video and a CSV at the original frame rate | FR-34–FR-36 |
 | AC-7 | Measured FPS and latency meet NFR-1 and NFR-2 | NFR-1, NFR-2 |
 | AC-8 | A non-CS student starts a race from the phone without help | NFR-6, NFR-7 |
