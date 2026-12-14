@@ -8,6 +8,7 @@ Usage:
 """
 
 import math
+from collections import deque
 from dataclasses import dataclass, field
 
 import cv2
@@ -17,6 +18,7 @@ from sim.camera import FisheyeCamera
 from sim.car import Car
 from sim.config import SimConfig
 from sim.track import STYLES, Track
+from sim.violations import ViolationMonitor
 
 
 @dataclass
@@ -39,6 +41,7 @@ class SimState:
     departures: int = 0              # number of lane departures so far
     collision: bool = False          # the car is touching an obstacle right now
     collisions: int = 0
+    new_violations: list = field(default_factory=list)   # violations that started in this step
 
 
 class Simulator:
@@ -60,9 +63,22 @@ class Simulator:
         x, y, heading = self.track.start_pose()
         self.car = Car(self.cfg.car, x, y, heading)
         self.state = SimState(x=x, y=y, heading=heading)
+        self.violations = ViolationMonitor()
         self._index = 0
         self._passed_half = False
-        return self.render(), self.state
+        self._frames = deque()       # (time, frame) for the video delay
+        return self._delayed(self.render()), self.state
+
+    def _delayed(self, frame):
+        """Return the frame the camera took `camera.delay` seconds ago (the newest one that old)."""
+        delay = self.cfg.camera.delay
+        if delay <= 0:
+            return frame
+        now = self.state.time
+        self._frames.append((now, frame))
+        while len(self._frames) > 1 and self._frames[1][0] <= now - delay + 1e-9:
+            self._frames.popleft()
+        return self._frames[0][1]
 
     def step(self, wheel: float, speed: float, dt: float = 1 / 30):
         wheel, speed = Car.clamp_commands(wheel, speed, self.cfg.car.max_reverse)
@@ -90,7 +106,12 @@ class Simulator:
             st.collisions += 1
         st.collision = hit
 
-        return self.render(), st
+        direction_error = math.atan2(math.sin(car.heading - pos.heading), math.cos(car.heading - pos.heading))
+        st.new_violations = self.violations.update(
+            st.time, st.frame, dt, pos.offset, self.track.width / 2, self.cfg.car.width / 2,
+            self.cfg.render.line_width / 2, hit, direction_error, car.speed)
+
+        return self._delayed(self.render()), st
 
     def _update_laps(self, index: int):
         n = len(self.track.centerline)

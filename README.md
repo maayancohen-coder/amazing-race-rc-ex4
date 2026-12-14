@@ -26,10 +26,16 @@ computer — there is no human in the loop.
 - **Live telemetry** – the simulator displays real-time telemetry
   (wheel, speed, FPS, latency, lap time, lane offset).
 - **Track selection** – the simulator lets the user choose between different tracks.
-- **Adaptive speed** – slow down before curves and speed up on straights to maximize laps.
-- **Driving modes** – Center (default), Racing line (out-in-out through curves, using a track map
-  learned on the first lap), and Road (stay on the right side, like a real road).
-- **Fail-safe and recovery** – slow down and stop when the lane is lost, then back up to find it again.
+- **Adaptive speed** – full speed on straights, braking before curves: a near sensor (where the line is
+  in front of the car) steers, a far sensor (the farthest visible point of the line) sees the next curve.
+- **Track memory** – the track is learned in the first lap and saved in `maps/<track>.json`; from then on
+  the car knows the next curves before the camera sees them.
+- **Driving modes** – Racing line (default: wide arcs, outside-inside-outside through curves),
+  Center (on the middle line), and Road (stay on the right side, like a real road).
+- **Violation alerts** – the simulator flashes an alert (and can beep) on lane departure, leaving the track,
+  collision or driving the wrong way, and logs every violation.
+- **Fail-safe and recovery** – when the lane is lost the car slows down and turns toward where it last saw
+  the line, without stopping (`--lost reverse` for the older stop-and-back-up recovery).
 - **Debrief mode** – replay each race with the overlay video synchronized to its telemetry.
 
 ## Scope
@@ -86,6 +92,9 @@ see [How to add a track](docs/how-to-add-a-track.md).
 python -m src.process_video data/fpv/4.mp4 --show         # overlay on a real FPV video -> results/4/
 python -m src.drive_sim --track wavy --style black         # the car drives itself in the simulator (camera only)
 python -m src.drive_sim --track oval --laps 2 --record     # record a race -> results/sim_oval_white/
+python -m src.drive_sim --sound                            # beep on every violation
+python -m src.drive_sim --track oval --relearn             # forget the saved map and learn the track again
+python -m src.drive_real --record                          # the real car (see docs/real-car-setup.md)
 ```
 
 Each processed video / race produces `overlay.mp4`, `commands.csv` (`time, frame, wheel, speed`,
