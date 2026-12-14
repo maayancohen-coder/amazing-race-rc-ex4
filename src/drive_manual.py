@@ -40,6 +40,16 @@ def add_link_args(parser):
     parser.add_argument("--throttle-invert", action="store_true", help="use if positive Speed drives backward")
     parser.add_argument("--throttle-max", type=lambda v: int(v, 0), default=CarLinkConfig.throttle_forward_max,
                         help="throttle change from stop at Speed 100%% (e.g. 0x40); raise for more top speed")
+    parser.add_argument("--steer-range", type=lambda v: int(v, 0), default=CarLinkConfig.steer_range,
+                        help="steering byte change from straight at full lock (default 0x40 = bytes 64..192; "
+                             "try 0x60 or 0x7F if the wheels can turn further)")
+    hexint = lambda v: int(v, 0)
+    parser.add_argument("--steer-center", type=hexint, default=CarLinkConfig.steer_center,
+                        help="steering byte for straight (default 0x80); change it if Wheel 50 does not drive straight")
+    parser.add_argument("--steer-left", type=hexint, default=None,
+                        help="byte change for full LEFT lock (default: --steer-range)")
+    parser.add_argument("--steer-right", type=hexint, default=None,
+                        help="byte change for full RIGHT lock (default: --steer-range)")
     parser.add_argument("--transport", default=CarLinkConfig.transport, choices=["udp", "tcp"],
                         help="video transport (udp = less delay)")
     parser.add_argument("--decoder-threads", type=int, default=CarLinkConfig.decoder_threads,
@@ -50,7 +60,10 @@ def add_link_args(parser):
 def link_config(args) -> CarLinkConfig:
     return CarLinkConfig(ip=args.ip, control_port=args.port, rtsp_url=args.rtsp, max_speed=args.max_speed,
                          steer_invert=args.steer_invert, throttle_invert=args.throttle_invert,
-                         throttle_forward_max=args.throttle_max, transport=args.transport,
+                         throttle_forward_max=args.throttle_max, steer_range=args.steer_range,
+                         steer_center=args.steer_center, steer_left_range=args.steer_left,
+                         steer_right_range=args.steer_right,
+                         transport=args.transport,
                          decoder_threads=args.decoder_threads)
 
 

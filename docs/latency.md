@@ -57,5 +57,9 @@ One thread decodes a 1280x720 frame in a few ms, so it adds no delay.
 
 - The target was below 150 ms; we are at 188 ms. Next: a lower resolution / bitrate stream
   (the camera sends 1280x720; the driver needs much less), if the camera supports it.
-- The compensation is not yet confirmed in the simulator; until it is, drive with
-  `--latency 0` (no compensation; the delay reduction is active anyway).
+- The compensation is **off by default** (`--compensate` turns it on). First test on the mat
+  (`results/real_20261214_205202` without, `real_20261214_205234` with): no improvement -
+  line lost 22 vs 24 times / min, mean distance from the line 0.29 vs 0.34, wheel at full lock
+  31 % vs 42 % of the time. In both drives the wheel is at full lock a third of the time and the
+  line still escapes: the car does not turn sharply enough for the mat's curves - check the
+  steering range first (`python -m src.drive_manual --steer-range 0x7F`, Issue #6).

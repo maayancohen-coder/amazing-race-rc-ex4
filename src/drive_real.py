@@ -8,12 +8,13 @@ Run (from the repository root):
     python -m src.drive_real                       # starts PAUSED - press ENTER to drive
     python -m src.drive_real --record              # save the race in results/real_<time>/
     python -m src.drive_real --top-speed 50 --corner-speed 32   # faster (defaults: 40 / 26 %)
-    python -m src.drive_real --latency 180         # video delay [ms] (default: the last measurement)
+    python -m src.drive_real --compensate          # compensate for the measured video delay (experimental)
 
 VIDEO DELAY: the picture is old when it arrives (camera + WiFi + decoder). Measure it once with
-python -m src.measure_latency; it is saved in results/latency.json, and the controller then steers
-and brakes for where the car is NOW, not where the picture shows it (Issue #10). The screen shows
-camera delay + program delay for every frame, and the telemetry saves it (delay_ms).
+python -m src.measure_latency; it is saved in results/latency.json and shown on screen with the
+program's own delay (telemetry: delay_ms). With --compensate the controller steers and brakes for
+where the car is NOW, not where the picture shows it (Issue #10). It is OFF by default: on the mat
+it did not help yet (results/real_20261214_205202 without, real_20261214_205234 with).
 
 The real car is much faster than the camera at the same Speed %: above ~40 % it ran off the
 mat in curves (results/real_20261214_151804). Start with the defaults and raise with the Up arrow.
@@ -54,7 +55,9 @@ def main():
     add_link_args(parser)
     add_driving_args(parser, top_speed=REAL_TOP_SPEED, corner_speed=REAL_CORNER_SPEED, give_up=REAL_GIVE_UP)
     parser.add_argument("--latency", type=float, default=None,
-                        help="camera delay to compensate [ms] (default: results/latency.json; 0 = none)")
+                        help="camera delay [ms] (default: the last measurement, results/latency.json)")
+    parser.add_argument("--compensate", action="store_true",
+                        help="compensate for the video delay (experimental, off by default)")
     parser.add_argument("--speed-scale", type=float, default=None,
                         help="car speed at Speed 100%% [m/s] (turns the delay into a distance)")
     args = parser.parse_args()
@@ -63,7 +66,8 @@ def main():
         print("The camera delay was never measured: no compensation. Run  python -m src.measure_latency")
         camera_ms, measured = 0.0, False
     else:
-        print(f"Compensating for a camera delay of {camera_ms:.0f} ms")
+        print(f"Camera delay {camera_ms:.0f} ms - " + ("compensating" if args.compensate else
+              "not compensating (add --compensate to try)"))
         measured = True
 
     print(f"Connecting to the car: video {args.rtsp}, commands {args.ip}:{args.port} ...")
@@ -98,7 +102,7 @@ def main():
                 # total delay = camera (measured) + this program; the controller predicts over all of it
                 program_ms = 0.9 * program_ms + 0.1 * age_ms
                 delay_ms = camera_ms + age_ms
-                controller.cfg.latency = (camera_ms + program_ms) / 1000.0 if measured else 0.0
+                controller.cfg.latency = (camera_ms + program_ms) / 1000.0 if measured and args.compensate else 0.0
 
                 steering_byte, throttle_byte = car.last_bytes
                 if armed:

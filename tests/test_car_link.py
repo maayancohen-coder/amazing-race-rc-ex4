@@ -80,3 +80,13 @@ def test_new_command_is_sent_immediately_not_at_the_next_heartbeat():
     finally:
         car.close()
         server.close()
+
+
+def test_left_and_right_steering_ranges_can_differ():
+    """Our car turns less to the left: each side gets its own full-lock byte change."""
+    from src.car_link import CarLinkConfig, to_bytes
+    cfg = CarLinkConfig(steer_left_range=0x50, steer_right_range=0x30)
+    assert to_bytes(0, 0, cfg)[0] == 0x80 - 0x50
+    assert to_bytes(100, 0, cfg)[0] == 0x80 + 0x30
+    assert to_bytes(50, 0, cfg)[0] == 0x80
+    assert to_bytes(25, 0, cfg)[0] == 0x80 - 0x28

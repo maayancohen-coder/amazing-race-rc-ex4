@@ -50,6 +50,10 @@ class CarLinkConfig:
     # steering byte: 0x80 = straight, +-0x40 = full lock
     steer_center: int = 0x80
     steer_range: int = 0x40
+    # The two sides may differ (on our car the wheels turn LESS to the left). Set the byte change at
+    # which the wheels stop turning further on each side (find it with drive_manual); None = steer_range.
+    steer_left_range: int = None
+    steer_right_range: int = None
     steer_invert: bool = False        # set True if Wheel > 50 turns the car LEFT
 
     # throttle byte: 0x80 = stop; above = forward, below = reverse (unless inverted)
@@ -72,7 +76,8 @@ def to_bytes(wheel: float, speed: float, cfg: CarLinkConfig):
     wheel = min(max(wheel, 0.0), 100.0)
     speed = min(max(speed, -cfg.max_speed), cfg.max_speed)
 
-    steer = (wheel - 50.0) / 50.0 * cfg.steer_range
+    side_range = cfg.steer_right_range if wheel > 50 else cfg.steer_left_range
+    steer = (wheel - 50.0) / 50.0 * (side_range if side_range is not None else cfg.steer_range)
     if cfg.steer_invert:
         steer = -steer
     steering = int(round(cfg.steer_center + steer))

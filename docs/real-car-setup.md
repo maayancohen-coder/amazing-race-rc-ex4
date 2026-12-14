@@ -46,6 +46,18 @@ Click the video window, then:
 The window shows the exact bytes sent (`steer 0x80  throttle 0x80`) – write down the values you find
 (Issue #6: calibrate steering).
 
+**Steering range, each side separately** (wheels off the ground):
+
+1. `python -m src.drive_manual --steer-range 0x7F` (each ← / → step = ~13 in the byte)
+2. Press ← step by step. Write down the `steer` byte at which the wheels **stop turning further**.
+   Same with →.
+3. Full lock left = 0x80 − that byte, right = that byte − 0x80. Pass them to every program, e.g.
+   `--steer-left 0x30 --steer-right 0x40`. Then the whole Wheel range is used, without a "dead" part
+   at the end where the wheel does not move (that makes the car swing from side to side).
+
+On our car (14.12): 0x7F turns no further than the default 0x40, and the wheels turn **less to
+the left** than to the right – left curves need a lower speed.
+
 ## 3. Autonomous
 
 ```powershell
