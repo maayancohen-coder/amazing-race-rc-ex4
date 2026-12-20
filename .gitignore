@@ -229,3 +229,9 @@ data/
 
 # Claude Code local settings (personal, may contain secrets)
 .claude/settings.local.json
+
+# Firebase service-account key (full access to the project) - NEVER commit (the repo is public)
+config/firebase-key.json
+*firebase*adminsdk*.json
+# cloud copy receipt, per race
+results/*/cloud.json

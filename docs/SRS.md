@@ -223,6 +223,10 @@ The system includes:
 
 - **FR-75:** The driving view shall use an aviation-style HUD: fixed positions for every FR-31 value, green / amber / red by severity, a master warning / caution annunciator, and the lower middle of the picture kept clear. Drawing it shall take less than 3 ms per frame; the classic text panel shall remain available as an option.
 
+- **FR-76:** The app shall open only with a session key shown on the laptop (link / QR code), so other devices on the same network cannot drive the car.
+- **FR-77:** Recorded races may optionally be copied to a cloud database (Firebase Firestore): race information, summary, events and reduced telemetry. The local `results/` folder remains the source of truth, and the system shall work fully without the cloud.
+- **FR-78:** On the real car, if the operator's app stops communicating for more than 0.6 s, the car shall pause (dead-man switch).
+
 ## 4. Non-Functional Requirements
 
 ### 4.1 Performance

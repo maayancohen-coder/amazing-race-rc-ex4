@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0e0c">
+<title>Amazing Race – Control</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">AMAZING&nbsp;RACE <span class="sub">CONTROL</span></div>
+  <div id="badge" class="badge idle">IDLE</div>
+</header>
+
+<nav class="tabs">
+  <button data-tab="race" class="active">Race</button>
+  <button data-tab="live">Live</button>
+  <button data-tab="races">Races</button>
+</nav>
+
+<main>
+  <!-- ============================== RACE: choose and start ============================== -->
+  <section id="tab-race" class="tab active">
+    <div class="card">
+      <h2>Vehicle</h2>
+      <div class="segmented" id="vehicle">
+        <button data-value="sim" class="active">SIMULATOR</button>
+        <button data-value="real" class="real">REAL CAR</button>
+      </div>
+      <div id="real-confirm" class="confirm hidden">
+        <p>The real car will drive on the mat. Put it on the track, connect this laptop <b>and this phone</b> to the car's WiFi.</p>
+        <button id="hold-real" class="hold"><span class="fill"></span><span class="label">HOLD TO SWITCH TO REAL CAR</span></button>
+        <button id="cancel-real" class="link">cancel</button>
+      </div>
+      <p class="hint" id="vehicle-hint">Simulator: safe, starts driving at once.</p>
+    </div>
+
+    <div class="card" id="sim-options">
+      <h2>Track</h2>
+      <label class="field">Track <select id="track"></select></label>
+      <div class="chips" id="style"></div>
+      <div class="row">
+        <label class="toggle"><input type="checkbox" id="obstacles"> Obstacles</label>
+        <label class="field small">Laps <input type="number" id="laps" min="0" max="50" value="0" inputmode="numeric"><span class="hint">0 = no limit</span></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Driving</h2>
+      <div class="chips" id="mode"></div>
+      <div class="row">
+        <label class="field small">Top speed % <input type="number" id="top_speed" min="5" max="100" inputmode="decimal"></label>
+        <label class="field small">Corner % <input type="number" id="corner_speed" min="5" max="100" inputmode="decimal"></label>
+      </div>
+      <label class="toggle"><input type="checkbox" id="record" checked> Record the race (video + telemetry)</label>
+    </div>
+
+    <button id="start" class="primary big">START</button>
+    <p class="hint center" id="start-hint"></p>
+  </section>
+
+  <!-- ============================== LIVE ============================== -->
+  <section id="tab-live" class="tab">
+    <div class="video-wrap">
+      <img id="video" alt="live video">
+      <div id="no-video" class="no-video">No race running.<br>Start one in <b>Race</b>.</div>
+    </div>
+    <div id="messages" class="messages"></div>
+    <div id="preflight" class="card hidden"><h2>Preflight</h2><ul id="checks" class="checks"></ul></div>
+
+    <div class="controls">
+      <button id="arm" class="primary">DRIVE</button>
+      <button id="slower">− 5%</button>
+      <button id="faster">+ 5%</button>
+      <button id="reset" class="sim-only">RESET</button>
+      <button id="end" class="danger-outline">END RACE</button>
+    </div>
+
+    <div class="tiles" id="tiles"></div>
+    <div class="card">
+      <h2>Last 10 s <span class="legend"><i class="c-wheel"></i>wheel <i class="c-speed"></i>speed <i class="c-offset"></i>line offset</span></h2>
+      <canvas id="graph" height="160"></canvas>
+    </div>
+  </section>
+
+  <!-- ============================== RACES / DEBRIEF ============================== -->
+  <section id="tab-races" class="tab">
+    <div id="race-list"></div>
+    <div id="debrief" class="hidden">
+      <button id="back" class="link">‹ all races</button>
+      <h2 id="d-title"></h2>
+      <div class="video-wrap"><img id="d-frame" alt="race frame"></div>
+      <div class="controls replay">
+        <button id="d-prev">◀︎ 1</button>
+        <button id="d-play" class="primary">PLAY</button>
+        <button id="d-next">1 ▶︎</button>
+        <select id="d-speed"><option value="0.5">½×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+      </div>
+      <input type="range" id="d-seek" min="0" value="0">
+      <div class="tiles" id="d-tiles"></div>
+      <div class="card"><h2>Telemetry <span class="legend"><i class="c-wheel"></i>wheel <i class="c-speed"></i>speed <i class="c-offset"></i>offset <i class="c-event"></i>events</span></h2>
+        <canvas id="d-graph" height="170"></canvas></div>
+      <div class="card"><h2>Events</h2><ul id="d-events" class="events"></ul></div>
+      <div class="card"><h2>Summary</h2><dl id="d-summary" class="summary"></dl>
+        <button id="d-sync" class="secondary">Copy to cloud</button> <span id="d-sync-state" class="hint"></span></div>
+    </div>
+  </section>
+</main>
+
+<div id="estop-bar" class="estop-bar hidden"><button id="estop">EMERGENCY STOP</button></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

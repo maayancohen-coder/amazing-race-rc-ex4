@@ -1,0 +1,8 @@
+{
+  "_comment": "Web app settings (python -m web). The Firebase key file itself is NOT here: see docs/web-app.md.",
+  "port": 8000,
+  "cloud": {
+    "collection": "races",
+    "auto_sync": true
+  }
+}

@@ -1,2 +1,7 @@
 numpy>=1.24
 opencv-python>=4.8
+# web app (python -m web)
+fastapi>=0.110
+uvicorn[standard]>=0.29
+qrcode>=7.4
+# optional cloud copy of the races: pip install firebase-admin  (see docs/web-app.md)
