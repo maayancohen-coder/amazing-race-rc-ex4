@@ -54,6 +54,8 @@ def make_parser(mode: str) -> argparse.ArgumentParser:
                       help="compensate for the video delay (default: on in sim, off on the real car)")
     comp.add_argument("--no-compensation", dest="compensate", action="store_false",
                       help="do not compensate for the video delay")
+    parser.add_argument("--hud", default="aviation", choices=["aviation", "classic"],
+                        help="aviation = cockpit-style HUD (default), classic = the text panel (debugging)")
     add_driving_args(parser, top_speed=profile["top_speed"], corner_speed=profile["corner_speed"],
                      give_up=profile["give_up"])
 
@@ -110,10 +112,10 @@ def build_vehicle(args):
                                       speed_scale=args.speed_scale))
 
 
-def build_race(args, vehicle, hud: str = "classic") -> Race:
+def build_race(args, vehicle) -> Race:
     default_map = args.track if args.vehicle == "sim" else "real_track"
     race = Race(vehicle, controller_config(args), memory=make_memory(args, default_name=default_map),
-                max_speed=args.max_speed, record=args.record, results_prefix=_prefix(args), hud=hud)
+                max_speed=args.max_speed, record=args.record, results_prefix=_prefix(args), hud=args.hud)
     if args.vehicle == "real" and args.speed_scale:
         race.controller.cfg.speed_scale = args.speed_scale
     return race

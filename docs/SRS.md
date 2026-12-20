@@ -221,6 +221,8 @@ The system includes:
 - **FR-73:** The real car shall start paused and move only after an explicit Start by the operator; the vehicle cannot be switched during a race.
 - **FR-74:** The current vehicle shall always be visible on screen, and every recording shall store it (`mode` in `telemetry.csv`, `summary.json` and `race.json`).
 
+- **FR-75:** The driving view shall use an aviation-style HUD: fixed positions for every FR-31 value, green / amber / red by severity, a master warning / caution annunciator, and the lower middle of the picture kept clear. Drawing it shall take less than 3 ms per frame; the classic text panel shall remain available as an option.
+
 ## 4. Non-Functional Requirements
 
 ### 4.1 Performance

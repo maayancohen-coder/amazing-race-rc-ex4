@@ -15,6 +15,7 @@ from pathlib import Path
 from src.controller import Controller
 from src.driving_options import save_if_learned
 from src.lane_detector import LaneDetector
+from src.hud import draw_hud
 from src.overlay import draw_overlay
 from src.recorder import RaceRecorder
 
@@ -52,7 +53,7 @@ class Snapshot:
 
 class Race:
     def __init__(self, vehicle, controller_cfg, memory=None, max_speed: float = 100.0, record: bool = False,
-                 results_dir: str = "results", results_prefix: str = None, hud: str = "classic"):
+                 results_dir: str = "results", results_prefix: str = None, hud: str = "aviation"):
         self.vehicle = vehicle
         self.mode = vehicle.mode
         self.memory = memory
@@ -142,6 +143,7 @@ class Race:
                      "fps": self.fps, "top_speed": self.controller.cfg.max_speed,
                      "corner_speed": self.controller.cfg.corner_speed, "driving_mode": self.controller.cfg.mode,
                      "memory": self.memory.status() if self.memory else "track memory off",
+                     "race_time": frame.time, "frame": frame.index,
                      **timing, **self.vehicle.telemetry()}
         info = self._info_lines(telemetry)
         overlay = self.draw(frame.image, lane, cmd, telemetry, info)
@@ -158,7 +160,11 @@ class Race:
         return snapshot
 
     def draw(self, image, lane, cmd, telemetry, info):
-        overlay = draw_overlay(image, lane, cmd, info, mode=self.controller.cfg.mode.capitalize())
+        """hud = "aviation" (Issue #19, default) or "classic" (the text panel, for debugging)."""
+        if self.hud == "classic":
+            overlay = draw_overlay(image, lane, cmd, info, mode=self.controller.cfg.mode.capitalize())
+        else:
+            overlay = draw_hud(image, lane, cmd, telemetry)
         return self.vehicle.decorate(overlay)
 
     def _info_lines(self, t):

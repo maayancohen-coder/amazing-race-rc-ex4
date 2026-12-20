@@ -109,6 +109,18 @@ recording saves `mode` in `telemetry.csv`, `summary.json` and `race.json`.
 Each processed video / race produces `overlay.mp4`, `commands.csv` (`time, frame, wheel, speed`,
 one row per original frame, with the real frame timestamp) and `telemetry.csv`.
 
+**Aviation-style HUD** (Issue #19). The driving view looks like a fighter HUD / primary flight display: annunciators
+(`SIM`/`REAL`, driving mode, state, map) top-left; the steering scale (Wheel, 50 = straight, red = full lock) and a
+lane-deviation scale top-center; `MASTER WARNING` (red: violation, stopped) / `MASTER CAUTION` (amber: line lost, low
+confidence, large delay) top-right; a speed tape with bugs for the top speed (cyan) and the planner's limit (amber) on
+the left; confidence and look-ahead bars on the right; in the picture, the flight path marker (where the car points)
+and the flight director cross (where the controller aims). Bottom: data block (track, FPS, processing, delay) and
+chronometer (lap, lap time, best lap). `--hud classic` shows the old text panel.
+
+| Driving | Line lost + violation | Real car, paused |
+|---|---|---|
+| ![HUD](docs/images/hud_drive.jpg) | ![HUD warning](docs/images/hud_warning.jpg) | ![HUD paused](docs/images/hud_real_paused.jpg) |
+
 **How it works:** the detector keeps only the area below the horizon, detects the track type
 (white / black), extracts thin painted lines with a top-hat filter, separates short blobs (dashes)
 from long ones (solid boundaries), chains the dashes from the bottom up into the middle line and
