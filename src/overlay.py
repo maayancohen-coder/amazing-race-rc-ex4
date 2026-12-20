@@ -34,10 +34,17 @@ def draw_overlay(frame, lane, command, extra_lines=(), mode="Center"):
     for x, y in lane.dashes:
         cv2.circle(out, (int(x), int(y)), max(3, int(7 * s)), YELLOW, max(1, int(2 * s)), cv2.LINE_AA)
 
-    # where the controller is aiming: the lookahead point
+    # the two sensors: NEAR (green cross, steering) and FAR (cyan ring, next curve)
     if lane.found:
         lx = int(w / 2 + lane.lookahead * w / 2)
         cv2.drawMarker(out, (lx, lane.lookahead_y), GREEN, cv2.MARKER_CROSS, int(24 * s), max(2, int(3 * s)))
+        fx = int(w / 2 + lane.far * w / 2)
+        cv2.circle(out, (fx, lane.far_y), max(6, int(14 * s)), CYAN, max(2, int(3 * s)), cv2.LINE_AA)
+        # racing line: where the car aims across the track (magenta), relative to the yellow line
+        target = getattr(command, "target", 0.0)
+        if abs(target) > 0.02:
+            tx = int(lx + target * 0.35 * w / 2)
+            cv2.drawMarker(out, (tx, lane.lookahead_y), MAGENTA, cv2.MARKER_DIAMOND, int(18 * s), max(2, int(3 * s)))
     cv2.line(out, (w // 2, h - int(30 * s)), (w // 2, h), WHITE, max(1, int(2 * s)))
 
     # status panel (FR-20)
@@ -47,6 +54,9 @@ def draw_overlay(frame, lane, command, extra_lines=(), mode="Center"):
     out = cv2.addWeighted(overlay, 0.45, out, 0.55, 0)
     _text(out, f"WHEEL {command.wheel:5.1f}%", (int(10 * s), int(32 * s)), 0.8 * s, YELLOW, max(1, int(2 * s)))
     _text(out, f"SPEED {command.speed:5.1f}%", (int(10 * s), int(64 * s)), 0.8 * s, YELLOW, max(1, int(2 * s)))
+    limit = getattr(command, "speed_limit", 0.0)
+    if limit:
+        _text(out, f"limit {limit:3.0f}%", (int(200 * s), int(64 * s)), 0.5 * s)
 
     # steering bar: 0% full left ... 50% straight ... 100% full right
     bx0, bx1, by = int(10 * s), int(250 * s), int(82 * s)
@@ -62,8 +72,9 @@ def draw_overlay(frame, lane, command, extra_lines=(), mode="Center"):
 
     # fail-safe banner (FR-22)
     if command.state != "drive":
-        label = {"slow": "FAIL-SAFE: LANE LOST - SLOWING", "stop": "FAIL-SAFE: LANE LOST - STOPPED",
-                 "reverse": "RECOVERY: REVERSING TO FIND THE LANE", "e-stop": "EMERGENCY STOP"}[command.state]
+        label = {"search": "LANE LOST - TURNING TOWARD THE LAST SEEN LINE",
+                 "stop": "LANE LOST - STOPPED", "reverse": "RECOVERY: REVERSING TO FIND THE LANE",
+                 "e-stop": "EMERGENCY STOP"}[command.state]
         (tw, th), _ = cv2.getTextSize(label, FONT, 0.9 * s, 2)
         x0 = (w - tw) // 2
         cv2.rectangle(out, (x0 - 10, h // 2 - th - 12), (x0 + tw + 10, h // 2 + 10), RED, -1)
