@@ -118,7 +118,7 @@ the left; confidence and look-ahead bars on the right; in the picture, the fligh
 and the flight director cross (where the controller aims). Bottom: data block (track, FPS, processing, delay) and
 chronometer (lap, lap time, best lap). `--hud classic` shows the old text panel.
 
-| Driving | Line lost + violation | Real car, paused |
+| Driving | Line lost + violation | Real-car mode, paused (simulator picture, staged values) |
 |---|---|---|
 | ![HUD](docs/images/hud_drive.jpg) | ![HUD warning](docs/images/hud_warning.jpg) | ![HUD paused](docs/images/hud_real_paused.jpg) |
 
