@@ -28,13 +28,14 @@ Keys (click the video window first):
 
 import argparse
 import time
+from dataclasses import replace
 from datetime import datetime
 
 import cv2
 
 from sim.ui_keys import ENTER, ESC, is_arrow, is_key
 from src.car_link import CarLink
-from src.controller import Command, Controller
+from src.controller import Controller
 from src.driving_options import add_driving_args, controller_config, make_memory, save_if_learned
 from src.drive_manual import add_link_args, link_config
 from src.lane_detector import LaneDetector
@@ -47,7 +48,7 @@ REAL_CORNER_SPEED = 26.0
 REAL_GIVE_UP = 4.0         # [s] searching longer than this = the car left the mat: stop (ENTER to drive on)
 
 TELEMETRY =["wheel", "speed", "state", "track_type", "source", "confidence", "offset", "lookahead",
-             "heading", "process_ms", "frame_age_ms", "delay_ms", "steer_byte", "throttle_byte"]
+             "heading", "visible_m", "horizon_s", "process_ms", "frame_age_ms", "delay_ms", "steer_byte", "throttle_byte"]
 
 
 def main():
@@ -94,7 +95,7 @@ def main():
                 lane = detector.detect(frame)
                 cmd = controller.step(lane, dt)
                 if not armed:
-                    cmd = Command(cmd.wheel, 0.0, "e-stop")
+                    cmd = replace(cmd, speed=0.0, state="e-stop")
                 speed = max(-args.max_speed, min(args.max_speed, cmd.speed))
                 car.drive(cmd.wheel, speed)
                 process_ms = (time.monotonic() - start) * 1000
@@ -115,7 +116,7 @@ def main():
                         (f"delay {delay_ms:4.0f} ms = camera {camera_ms:.0f} + program {age_ms:.0f}" if measured
                          else f"delay: camera not measured (python -m src.measure_latency) + program {age_ms:.0f} ms"),
                         memory.status() if memory else "track memory off"]
-                overlay = draw_overlay(frame, lane, Command(cmd.wheel, speed, cmd.state, cmd.target, cmd.speed_limit),
+                overlay = draw_overlay(frame, lane, replace(cmd, speed=speed),
                                        info, mode=args.mode.capitalize())
                 cv2.imshow("Real car - autonomous (click here)", overlay)
 
@@ -129,8 +130,8 @@ def main():
                     recorder.write(received - t0, total_frames, frame, overlay, cmd.wheel, speed, {
                         "wheel": cmd.wheel, "speed": speed, "state": cmd.state, "track_type": lane.track_type,
                         "source": lane.source, "confidence": lane.confidence, "offset": lane.offset,
-                        "lookahead": lane.lookahead, "heading": lane.heading, "process_ms": process_ms,
-                        "frame_age_ms": age_ms, "delay_ms": delay_ms, "steer_byte": steering_byte, "throttle_byte": throttle_byte})
+                        "lookahead": lane.lookahead, "heading": lane.heading, "visible_m": cmd.visible_m,
+                        "horizon_s": cmd.horizon_s, "process_ms": process_ms, "frame_age_ms": age_ms, "delay_ms": delay_ms, "steer_byte": steering_byte, "throttle_byte": throttle_byte})
                     total_frames += 1
 
                 key = cv2.waitKeyEx(1)

@@ -1,0 +1,148 @@
+"""Analyze one recorded run (Issue: logs per video): events.csv + summary.json next to telemetry.csv.
+
+Works for the simulator (results/sim_*) and the real car (results/real_*). Every event has the time AND
+the frame number, so you can jump to that moment in overlay.mp4 (the frame number is drawn on the video).
+
+Events found:
+    line_lost      the detector lost the track (state search / hold / e-stop by give-up)
+    line_found     the track was seen again (with how long it was lost)
+    wheel_full     the wheel stayed at full lock for >= 5 frames (the car could not turn enough: too fast
+                   for the curve, or turned in too late)
+    violation      simulator only: lane departure / off track / collision
+    stop           the speed fell to 0 while the car was driving
+
+Run (from the repository root):
+    python -m src.analyze_run results/real_20261214_205234
+    python -m src.analyze_run results/sim_oval_white
+
+RaceRecorder.close() runs it automatically after every recording.
+"""
+
+import argparse
+import csv
+import json
+from pathlib import Path
+
+LOST_STATES = {"search", "hold"}
+FULL_LOCK = 45.0          # |wheel - 50| at or above this = full lock
+FULL_LOCK_FRAMES = 5
+
+
+def _f(row, key, default=0.0):
+    try:
+        return float(row.get(key, default))
+    except (TypeError, ValueError):
+        return default
+
+
+def load(run_dir):
+    with open(Path(run_dir) / "telemetry.csv", newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
+def find_events(rows):
+    events = []
+    lost_at, lock_start, lock_side, driving = None, None, 0, False
+
+    def add(kind, row, detail=""):
+        events.append({"time": f"{_f(row, 'time'):.3f}", "frame": row.get("frame", ""), "event": kind,
+                       "wheel": f"{_f(row, 'wheel', 50):.0f}", "speed": f"{_f(row, 'speed'):.0f}",
+                       "detail": detail})
+
+    for i, row in enumerate(rows):
+        state = row.get("state", "")
+        lost = state in LOST_STATES
+        if lost and lost_at is None:
+            lost_at = row
+            prev = rows[i - 1] if i else row
+            side = "left" if _f(prev, "wheel", 50) < 45 else "right" if _f(prev, "wheel", 50) > 55 else "straight"
+            add("line_lost", row, f"while turning {side}, lookahead before {_f(prev, 'lookahead'):+.2f}")
+        elif not lost and lost_at is not None and state not in ("e-stop", "stop"):
+            add("line_found", row, f"lost for {_f(row, 'time') - _f(lost_at, 'time'):.2f} s")
+            lost_at = None
+
+        offset = _f(row, "wheel", 50) - 50
+        side = 1 if offset >= FULL_LOCK else -1 if offset <= -FULL_LOCK else 0
+        if side and side == lock_side:
+            pass
+        else:
+            if lock_side and lock_start is not None and i - lock_start >= FULL_LOCK_FRAMES:
+                add("wheel_full", rows[lock_start],
+                    f"{'right' if lock_side > 0 else 'left'} for {i - lock_start} frames "
+                    f"({_f(rows[i - 1], 'time') - _f(rows[lock_start], 'time'):.2f} s)")
+            lock_start, lock_side = (i, side) if side else (None, 0)
+
+        if row.get("violation"):
+            add("violation", row, row["violation"])
+
+        speed = _f(row, "speed")
+        if speed > 1:
+            driving = True
+        elif driving and speed <= 0.5:
+            add("stop", row, f"state {state}")
+            driving = False
+    events.sort(key=lambda e: float(e["time"]))
+    return events
+
+
+def summarize(rows, events):
+    if not rows:
+        return {"frames": 0}
+    n = len(rows)
+    times = [_f(r, "time") for r in rows]
+    count = lambda kind: sum(1 for e in events if e["event"] == kind)
+    lost_frames = sum(1 for r in rows if r.get("state") in LOST_STATES)
+    lost_durations = [float(e["detail"].split()[2]) for e in events if e["event"] == "line_found"]
+    summary = {
+        "frames": n,
+        "duration_s": round(times[-1] - times[0], 2),
+        "fps": round((n - 1) / (times[-1] - times[0]), 1) if times[-1] > times[0] else None,
+        "mean_speed": round(sum(_f(r, "speed") for r in rows) / n, 1),
+        "line_lost": count("line_lost"),
+        "lost_percent": round(100 * lost_frames / n, 1),
+        "longest_loss_s": round(max(lost_durations), 2) if lost_durations else 0.0,
+        "wheel_full_lock": count("wheel_full"),
+        "stops": count("stop"),
+        "violations": count("violation"),
+        "low_confidence_percent": round(100 * sum(1 for r in rows if _f(r, "confidence", 1) < 0.4) / n, 1),
+        "states": {s: sum(1 for r in rows if r.get("state") == s) for s in sorted({r.get("state", "") for r in rows})},
+    }
+    if "process_ms" in rows[0]:
+        summary["mean_process_ms"] = round(sum(_f(r, "process_ms") for r in rows) / n, 1)
+    if "delay_ms" in rows[0]:
+        summary["mean_delay_ms"] = round(sum(_f(r, "delay_ms") for r in rows) / n, 0)
+    if "lap" in rows[0]:
+        summary["laps"] = int(_f(rows[-1], "lap"))
+    return summary
+
+
+def analyze(run_dir, quiet=False):
+    run_dir = Path(run_dir)
+    rows = load(run_dir)
+    events = find_events(rows)
+    with open(run_dir / "events.csv", "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=["time", "frame", "event", "wheel", "speed", "detail"])
+        writer.writeheader()
+        writer.writerows(events)
+    summary = summarize(rows, events)
+    (run_dir / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    if not quiet:
+        print(f"{run_dir}: {summary['frames']} frames, {summary.get('duration_s', 0)} s")
+        for key in ("line_lost", "lost_percent", "longest_loss_s", "wheel_full_lock", "stops", "violations",
+                    "low_confidence_percent", "mean_speed"):
+            print(f"  {key:24s} {summary.get(key)}")
+        print(f"  events  -> {run_dir / 'events.csv'}")
+        print(f"  summary -> {run_dir / 'summary.json'}")
+    return summary, events
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Find the events of a recorded run")
+    parser.add_argument("runs", nargs="+", help="run folders, e.g. results/real_20261214_205234")
+    args = parser.parse_args()
+    for run in args.runs:
+        analyze(run)
+
+
+if __name__ == "__main__":
+    main()

@@ -37,7 +37,8 @@ class Car:
         wheel, speed = self.clamp_commands(wheel, speed, cfg.max_reverse)
 
         # Wheel > 50% steers right, which is a negative (clockwise) angle
-        st.steer = -(wheel - 50.0) / 50.0 * math.radians(cfg.max_steer)
+        side = cfg.steer_right if wheel > 50.0 else cfg.steer_left
+        st.steer = -(wheel - 50.0) / 50.0 * math.radians(cfg.max_steer) * side
 
         target_speed = speed / 100.0 * cfg.max_speed
         alpha = min(1.0, dt / cfg.speed_time_constant)

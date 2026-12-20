@@ -31,6 +31,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from src.horizon import CameraGeometry, visible_distance
 from src.lane_detector import LaneResult
 
 
@@ -59,6 +60,10 @@ class ControllerConfig:
     min_view_dashes: int = 3         # fewer dashes than this in view: the far sensor cannot see the next
                                      # curve (e.g. the line turns away in a U-turn) -> do not speed up
     min_confidence: float = 0.4      # below this the lane counts as lost
+    min_horizon: float = 0.0         # never drive faster than the visible track allows: at least this many
+                                     # seconds of visible middle line ahead [s] (0 = off: in the simulator
+                                     # it made the runs less stable - see docs/turns.md)
+    understeer_speed: float = 0.75   # wheel at full lock and the line still escaping: corner speed x this
 
     # video delay compensation: the picture is `latency` seconds old when it arrives
     latency: float = 0.0             # measured video delay [s] (src/measure_latency.py); 0 = no compensation
@@ -68,7 +73,13 @@ class ControllerConfig:
     outside: float = 0.4             # how far to the outside before/after a curve (fraction of half the track)
     inside: float = 0.3              # how far to the inside at the apex
     line_change_per_second: float = 2.0
-    hairpin: float = 0.5             # curves sharper than this are driven in the center
+    hairpin: float = 0.5             # a curve sharper than this is "tight"
+    wide_tight_curves: bool = False  # tight curves: use the WHOLE width (outside -> inside -> outside), because a car
+                                     # that cannot steer sharply enough (the real car) cannot follow the middle line there
+    tight_outside: float = 0.8       # how far to the outside before a tight curve (fraction of half the track)
+    tight_inside: float = 0.6        # how far to the inside at the apex of a tight curve
+    turn_in: float = 0.45            # tight curve: move from the outside to the inside only when the near sensor
+                                     # bends this much (the curve has begun)
     half_track: float = 0.35         # half the track width in the image at the lookahead row, if not measured
 
     # lane lost
@@ -76,6 +87,11 @@ class ControllerConfig:
     search_speed: float = 30.0       # speed while searching [%]
     search_turn: float = 0.6         # how hard to turn toward the last seen side (0..1)
     keep_going_frames: int = 3       # first frames without a line: just continue as before
+    hold_turning: float = 9.0        # "hold" variant: lost while steering at least this much (0..1) -> keep the same
+                                     # arc at corner speed. OFF by default (9 = never): in the simulator it did worse
+                                     # than search (13/18 vs 15/18 runs), better only when the camera is blind
+                                     # for 0.4 s in a curve. Try --set hold_turning=0.4
+    hold_seconds: float = 1.5        # hold the turn at most this long, then search
     give_up_seconds: float = 0.0     # stop after searching this long [s] (0 = never; the real car uses it so
                                      # it does not drive off across the room after leaving the mat)
     # reverse strategy only
@@ -89,15 +105,18 @@ class ControllerConfig:
 class Command:
     wheel: float = 50.0
     speed: float = 0.0
-    state: str = "drive"             # "drive", "search", "stop", "reverse", "e-stop"
+    state: str = "drive"             # "drive", "hold" (curve, line lost), "search", "stop", "reverse", "e-stop"
     target: float = 0.0              # racing line: where the car aims, -1 = left edge .. +1 = right edge
     speed_limit: float = 0.0         # the speed the planner allows right now [%]
+    visible_m: float = 0.0           # how far ahead the middle line is visible [m]
+    horizon_s: float = 0.0           # ... in seconds at the current speed
 
 
 class Controller:
-    def __init__(self, cfg: ControllerConfig = None, memory=None):
+    def __init__(self, cfg: ControllerConfig = None, memory=None, camera: CameraGeometry = None):
         self.cfg = cfg or ControllerConfig()
         self.memory = memory
+        self.camera = camera or CameraGeometry()
         self.reset()
 
     def reset(self):
@@ -113,6 +132,8 @@ class Controller:
         self._wheel_at_loss = 50.0   # wheel when the line was lost (search starts from it)
         self._prev_look = None       # lookahead in the previous frame (to catch sudden jumps)
         self._held = 0               # frames in a row a jump was not trusted
+        self._saturated = 0          # frames in a row at full lock with the line escaping
+        self._visible = None         # smoothed visible distance [m]
 
     # ------------------------------------------------------------------ main
     def step(self, lane: LaneResult, dt: float) -> Command:
@@ -158,17 +179,35 @@ class Controller:
         # by continuing its recent change for that long (smoothed, so one noisy frame does not jerk the wheel).
         self._d_smooth = 0.6 * self._d_smooth + 0.4 * d_error
         predicted = error + cfg.latency * self._d_smooth
-        steer = float(np.clip(predicted + cfg.k_derivative * d_error, -1.0, 1.0))
+        raw = predicted + cfg.k_derivative * d_error
+        steer = float(np.clip(raw, -1.0, 1.0))
         wheel = 50.0 + 50.0 * steer
 
         # ---- speed: the lowest of what the near sensor, the far sensor and the map allow
         limit = self._speed_limit(lane)
         limit *= 0.7 + 0.3 * lane.confidence
+
+        # UNDERSTEER: full lock and the line keeps moving out to that side -> the car cannot turn sharply
+        # enough at this speed (tires slip, or it started late because of the video delay): slow down more
+        escaping = self._prev_look is not None and abs(lane.lookahead) > 0.5 and np.sign(lane.lookahead) == np.sign(raw)
+        self._saturated = self._saturated + 1 if (abs(raw) >= 1.0 and escaping) else 0
+        if self._saturated >= 2:
+            limit = min(limit, cfg.corner_speed * cfg.understeer_speed)
+
+        # HORIZON: not faster than what can be seen
+        # (smoothed: one short reading must not jerk the speed; never below the corner speed, which is safe anyway)
+        visible = visible_distance(lane, self.camera)
+        self._visible = visible if self._visible is None else 0.7 * self._visible + 0.3 * visible
+        if cfg.min_horizon > 0 and self._visible > 0:
+            horizon_limit = self._visible / cfg.min_horizon / cfg.speed_scale * 100.0
+            limit = min(limit, max(cfg.corner_speed, horizon_limit))
+        speed_mps = self._speed / 100.0 * cfg.speed_scale
+        horizon = visible / speed_mps if speed_mps > 0.02 else 0.0
         if limit < self._speed:
             self._speed = limit                                   # brake now
         else:
             self._speed = min(limit, self._speed + cfg.accel_per_second * dt)
-        self._last = Command(wheel, float(np.clip(self._speed, 0, 100)), "drive", target, limit)
+        self._last = Command(wheel, float(np.clip(self._speed, 0, 100)), "drive", target, limit, visible, horizon)
         return self._last
 
     # ----------------------------------------------------------------- speed
@@ -224,8 +263,13 @@ class Controller:
                         ahead = strongest
             if abs(now) > 0.12 and abs(ahead) > 0.12 and np.sign(now) != np.sign(ahead):
                 goal = 0.0                                           # S-bend: curves back to back, stay central
+            elif max(abs(now), abs(ahead)) > cfg.hairpin and not cfg.wide_tight_curves:
+                goal = 0.0                                           # tight curve, driven on the middle line
             elif max(abs(now), abs(ahead)) > cfg.hairpin:
-                goal = 0.0                                           # hairpin: too tight to gain anything, stay central
+                # TIGHT curve, whole width: stay on the OUTSIDE until the curve is really here (late turn-in),
+                # then cut to the INSIDE. That is the widest arc the track allows.
+                direction = np.sign(now) if abs(now) >= abs(ahead) else np.sign(ahead)
+                goal = cfg.tight_inside * direction if abs(now) > cfg.turn_in else -cfg.tight_outside * direction
             elif abs(now) > 0.12:                                    # in the curve: inside (apex)
                 goal = cfg.inside * np.sign(now)
             elif abs(ahead) > 0.12:                                  # curve coming: outside
@@ -255,10 +299,24 @@ class Controller:
                 self._last = Command(self._last.wheel, min(self._last.speed, cfg.search_speed), "search")
             self._speed = max(self._last.speed, 0.0)
             return self._last
+        at_loss = self._wheel_at_loss
+        # HOLD THE CURVE: the line was lost in the middle of a turn (in a tight curve it leaves the picture on the
+        # inside). Keep turning the same way, as hard as before or harder, without speeding up, until it comes back.
+        turning = (at_loss - 50.0) / 50.0
+        if abs(turning) >= cfg.hold_turning and self.lost_time <= cfg.hold_seconds:
+            side = np.sign(turning)
+            if self._last_side and np.sign(self._last_side) != side and abs(self._last_side) > 0.3:
+                side = np.sign(self._last_side)              # the line was last seen on the other side: go there
+            # same arc as when the line was lost; a little sharper if the line was escaping to that side
+            # (the car was not turning enough)
+            strength = abs(turning) * (1.15 if abs(self._last_side) > 0.6 else 1.0)
+            wheel = 50.0 + 50.0 * side * min(1.0, strength)
+            self._speed = min(self._speed, max(cfg.corner_speed, 0.0))
+            self._last = Command(wheel, self._speed, "hold")
+            return self._last
         # search: turn toward where the line was last seen, at search speed
         # (based on the wheel when the line was lost, not on the last search command,
         #  otherwise the turn grows every frame until the wheel is at full lock)
-        at_loss = self._wheel_at_loss
         if cfg.give_up_seconds and self.lost_time > cfg.give_up_seconds:
             self._speed = 0.0                                    # searched long enough: stop and wait
             self._last = Command(50.0, 0.0, "stop")
@@ -270,6 +328,11 @@ class Controller:
         else:
             side = -1.0          # never saw the line: circle (to the left) until it comes into view
         wheel = 50.0 + 50.0 * float(np.clip(side * cfg.search_turn + (at_loss - 50.0) / 100.0, -1, 1))
-        self._speed = min(self._speed, cfg.search_speed) if self._speed > 0 else cfg.search_speed
+        search_speed = cfg.search_speed
+        if abs(at_loss - 50.0) > 20.0:
+            # lost IN A CURVE: keep turning (above) but do not speed up to the search speed if the corner speed
+            # is lower (the real car: search 30 %, corners 26 % - it accelerated out of the curve)
+            search_speed = min(search_speed, cfg.corner_speed)
+        self._speed = min(self._speed, search_speed) if self._speed > 0 else search_speed
         self._last = Command(wheel, self._speed, "search")
         return self._last

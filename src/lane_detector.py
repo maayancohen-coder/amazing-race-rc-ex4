@@ -61,6 +61,8 @@ class LaneResult:
     far: float = 0.0                 # FAR SENSOR: x of the farthest visible point of the middle line, same scale
     far_distance: float = 0.0        # how far up the image that point is: 0 = at the car, 1 = at the horizon
     far_y: int = 0                   # row of that point in the frame (for drawing)
+    frame_w: int = 0                 # size of the analysed frame (to turn pixels into meters, src/horizon.py)
+    frame_h: int = 0
     road_uniformity: float = 0.0     # how uniform the road surface in front of the car is (0..1)
     on_track: bool = True            # False: the surface in front of the car is not the track (e.g. the floor)
     reference_y: int = 0
@@ -146,6 +148,7 @@ class LaneDetector:
         result.far = float((fx - W / 2) / (W / 2))
         result.far_distance = float(np.clip(1 - fy / roi.shape[0], 0, 1))
         result.far_y = int((fy + top) / scale)
+        result.frame_w, result.frame_h = w0, h0
         result.found = True
         result.source = source
         result.road_uniformity = self._road_uniformity(distance, mask, x_ref)

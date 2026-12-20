@@ -25,7 +25,7 @@ from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
-from sim.config import SimConfig
+from sim.config import SimConfig, real_car_config
 from sim.simulator import Simulator
 from sim.track import STYLES, Track
 from src.controller import Controller, ControllerConfig
@@ -49,17 +49,18 @@ def parse_settings(pairs):
 
 
 def run_one(job):
-    track, style, laps, settings, use_memory, fps, latency_ms = job
+    track, style, laps, settings, use_memory, fps, latency_ms, real_car = job
     start = time.perf_counter()
-    config = SimConfig()
-    config.camera.delay = latency_ms / 1000.0
+    config = real_car_config() if real_car else SimConfig()
+    if latency_ms is not None:
+        config.camera.delay = latency_ms / 1000.0
     sim = Simulator(track, style=style, config=config)
     frame, st = sim.reset()
     memory = TrackMemory(track) if use_memory else None
     detector, controller = LaneDetector(), Controller(ControllerConfig(**settings), memory=memory)
     dt = 1.0 / fps
     max_offset = slide = search = 0
-    while st.lap < laps and st.time < 45 * laps:
+    while st.lap < laps and st.time < 90 * laps:
         cmd = controller.step(detector.detect(frame), dt)
         search += cmd.state != "drive"
         frame, st = sim.step(cmd.wheel, cmd.speed, dt)
@@ -86,16 +87,22 @@ def main():
                         help="override a ControllerConfig setting (repeatable)")
     parser.add_argument("--no-memory", action="store_true", help="vision only: do not learn a track map")
     parser.add_argument("--fps", type=float, default=30.0)
-    parser.add_argument("--latency", type=float, default=0.0,
+    parser.add_argument("--real-car", action="store_true",
+                        help="simulate the real car's handicaps (188 ms video delay, limited and uneven steering) "
+                             "and use the real car's speeds (top 40 %%, corner 26 %%) unless --set changes them")
+    parser.add_argument("--latency", type=float, default=None,
                         help="video delay in the simulator [ms] (the controller compensates only with --set latency=SECONDS)")
     parser.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     parser.add_argument("--out", help="CSV file (default: results/benchmark_<date_time>.csv)")
     args = parser.parse_args()
 
     settings = parse_settings(args.set)
-    jobs = [(t, s, args.laps, settings, not args.no_memory, args.fps, args.latency)
+    if args.real_car:
+        settings = {"max_speed": 40.0, "corner_speed": 26.0, "give_up_seconds": 4.0, **settings}
+    jobs = [(t, s, args.laps, settings, not args.no_memory, args.fps, args.latency, args.real_car)
             for s in args.styles for t in args.tracks]
-    print(f"{len(jobs)} runs, {args.laps} laps each, video delay {args.latency:.0f} ms, "
+    delay = args.latency if args.latency is not None else (188 if args.real_car else 0)
+    print(f"{len(jobs)} runs, {args.laps} laps each, video delay {delay:.0f} ms, real car {args.real_car}, "
           f"settings {settings or 'default'}, {args.jobs} in parallel")
     rows = []
     with ProcessPoolExecutor(max_workers=args.jobs) as pool:

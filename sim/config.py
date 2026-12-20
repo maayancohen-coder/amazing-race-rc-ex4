@@ -26,6 +26,8 @@ class CarConfig:
     wheelbase: float = 0.06          # distance between axles [m]
     width: float = 0.04              # car body width [m]
     max_steer: float = 30.0          # steering angle at Wheel = 0% / 100% [deg]
+    steer_left: float = 1.0          # fraction of max_steer reached to the left (the real car turns less left)
+    steer_right: float = 1.0         # fraction of max_steer reached to the right
     max_speed: float = 1.2           # speed at Speed = 100% [m/s]
     speed_time_constant: float = 0.25  # how fast the speed follows the command [s]
     max_reverse: float = 50.0        # strongest reverse command allowed [%] (Speed = -50%)
@@ -46,3 +48,18 @@ class SimConfig:
     camera: CameraConfig = field(default_factory=CameraConfig)
     car: CarConfig = field(default_factory=CarConfig)
     render: RenderConfig = field(default_factory=RenderConfig)
+
+
+def real_car_config() -> SimConfig:
+    """A simulator car with the real car's handicaps (measured on the mat, 14.12):
+    - video 188 ms late (results/latency.json)
+    - it cannot turn much sharper than the mat's tightest curves (full lock ~1/3 of the time)
+    - it turns less to the left than to the right
+    Used to develop the driver for the real car in the simulator (benchmark / drive_sim --real-car)."""
+    cfg = SimConfig()
+    cfg.camera.delay = 0.188
+    cfg.car.max_steer = 12.0          # tightest circle ~28 cm radius to the right, ~35 cm to the left: the serpentine's
+                                      # curves (28 cm) need full lock - left ones need the whole width, like the real car
+    cfg.car.steer_left = 0.8
+    cfg.car.steer_right = 1.0
+    return cfg

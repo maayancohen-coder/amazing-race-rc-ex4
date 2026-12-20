@@ -57,6 +57,9 @@ def draw_overlay(frame, lane, command, extra_lines=(), mode="Center"):
     limit = getattr(command, "speed_limit", 0.0)
     if limit:
         _text(out, f"limit {limit:3.0f}%", (int(200 * s), int(64 * s)), 0.5 * s)
+    visible = getattr(command, "visible_m", 0.0)
+    if visible:
+        _text(out, f"sees {visible:.2f} m = {getattr(command, 'horizon_s', 0.0):.1f} s", (int(200 * s), int(32 * s)), 0.5 * s)
 
     # steering bar: 0% full left ... 50% straight ... 100% full right
     bx0, bx1, by = int(10 * s), int(250 * s), int(82 * s)
@@ -72,7 +75,8 @@ def draw_overlay(frame, lane, command, extra_lines=(), mode="Center"):
 
     # fail-safe banner (FR-22)
     if command.state != "drive":
-        label = {"search": "LANE LOST - TURNING TOWARD THE LAST SEEN LINE",
+        label = {"hold": "LINE LOST IN A CURVE - HOLDING THE TURN",
+                 "search": "LANE LOST - TURNING TOWARD THE LAST SEEN LINE",
                  "stop": "LANE LOST - STOPPED", "reverse": "RECOVERY: REVERSING TO FIND THE LANE",
                  "e-stop": "EMERGENCY STOP"}[command.state]
         (tw, th), _ = cv2.getTextSize(label, FONT, 0.9 * s, 2)

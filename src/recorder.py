@@ -27,6 +27,13 @@ class RaceRecorder:
     def write(self, time_s: float, frame_index: int, original, overlay, wheel: float, speed: float, telemetry=None):
         if self.original is not None:
             self.original.write(original)
+        # frame number + time on the saved video, so a line of events.csv can be found in overlay.mp4
+        overlay = overlay.copy()
+        h = overlay.shape[0]
+        cv2.putText(overlay, f"frame {frame_index}  t={time_s:.2f}s", (8, h - 10), cv2.FONT_HERSHEY_SIMPLEX,
+                    0.45, (0, 0, 0), 3, cv2.LINE_AA)
+        cv2.putText(overlay, f"frame {frame_index}  t={time_s:.2f}s", (8, h - 10), cv2.FONT_HERSHEY_SIMPLEX,
+                    0.45, (255, 255, 255), 1, cv2.LINE_AA)
         self.overlay.write(overlay)
         self._commands.writerow([f"{time_s:.4f}", frame_index, f"{wheel:.1f}", f"{speed:.1f}"])
         row = {"time": f"{time_s:.4f}", "frame": frame_index}
@@ -40,3 +47,9 @@ class RaceRecorder:
                 writer.release()
         self._commands_file.close()
         self._telemetry_file.close()
+        try:
+            # events.csv + summary.json for this video (losses, full-lock moments, stops, violations)
+            from src.analyze_run import analyze
+            analyze(self.dir, quiet=True)
+        except Exception as error:          # the recording itself is already safe on disk
+            print(f"Could not analyze {self.dir}: {error}")

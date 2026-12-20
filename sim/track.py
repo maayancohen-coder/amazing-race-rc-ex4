@@ -50,8 +50,16 @@ PINK_LINES_STYLE = {             # white sheet with pink lines
     "boundary": (150, 60, 235),
     "middle": (150, 60, 235),
 }
+PINK_MAT_STYLE = {               # the real class mat: pink with black lines
+    "kind": "paper",
+    "floor": (62, 66, 74),
+    "surface": (170, 120, 235),
+    "boundary": (25, 25, 25),
+    "middle": (25, 25, 25),
+}
 STYLES = {
     "white": WHITE_STYLE,
+    "pink_mat": PINK_MAT_STYLE,
     "black": BLACK_STYLE,
     "pink": PINK_STYLE,
     "pink_lines": PINK_LINES_STYLE,
