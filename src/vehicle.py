@@ -212,7 +212,7 @@ class SimVehicle(Vehicle):
 
     def telemetry(self):
         st = self.state
-        return {"true_offset_cm": st.offset * 100, "lap": st.lap, "lap_time": st.lap_time,
+        return {"true_offset_cm": st.offset * 100, "speed_mps": st.speed_mps, "lap": st.lap, "lap_time": st.lap_time,
                 "best_lap": min(st.lap_times) if st.lap_times else "",
                 "departures": st.departures, "collisions": st.collisions,
                 "violation": "+".join(v.kind for v in st.new_violations),

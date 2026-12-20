@@ -17,11 +17,10 @@ def _text(img, text, org, scale, color=WHITE, thickness=1):
     cv2.putText(img, text, org, FONT, scale, color, thickness, cv2.LINE_AA)
 
 
-def draw_overlay(frame, lane, command, extra_lines=(), mode="Center"):
-    """Return a copy of `frame` with the lane, the commands and a status panel drawn on it."""
-    out = frame.copy()
+def draw_lane(out, lane, command=None, s: float = 1.0, sensors: bool = True):
+    """Draw the detection on `out` (in place): boundaries, the yellow middle line and its dashes,
+    and with sensors=True the NEAR / FAR sensors and the racing-line target."""
     h, w = out.shape[:2]
-    s = w / 848  # scale drawing sizes to the frame size (848 = width of the course videos)
 
     # track boundaries (solid lines)
     for pts, color in ((lane.left_boundary, CYAN), (lane.right_boundary, MAGENTA)):
@@ -35,7 +34,7 @@ def draw_overlay(frame, lane, command, extra_lines=(), mode="Center"):
         cv2.circle(out, (int(x), int(y)), max(3, int(7 * s)), YELLOW, max(1, int(2 * s)), cv2.LINE_AA)
 
     # the two sensors: NEAR (green cross, steering) and FAR (cyan ring, next curve)
-    if lane.found:
+    if lane.found and sensors:
         lx = int(w / 2 + lane.lookahead * w / 2)
         cv2.drawMarker(out, (lx, lane.lookahead_y), GREEN, cv2.MARKER_CROSS, int(24 * s), max(2, int(3 * s)))
         fx = int(w / 2 + lane.far * w / 2)
@@ -45,7 +44,18 @@ def draw_overlay(frame, lane, command, extra_lines=(), mode="Center"):
         if abs(target) > 0.02:
             tx = int(lx + target * 0.35 * w / 2)
             cv2.drawMarker(out, (tx, lane.lookahead_y), MAGENTA, cv2.MARKER_DIAMOND, int(18 * s), max(2, int(3 * s)))
-    cv2.line(out, (w // 2, h - int(30 * s)), (w // 2, h), WHITE, max(1, int(2 * s)))
+    if sensors:
+        cv2.line(out, (w // 2, h - int(30 * s)), (w // 2, h), WHITE, max(1, int(2 * s)))
+    return out
+
+
+def draw_overlay(frame, lane, command, extra_lines=(), mode="Center"):
+    """Return a copy of `frame` with the lane, the commands and a status panel drawn on it
+    (the "classic" view; src/hud.py draws the aviation-style HUD)."""
+    out = frame.copy()
+    h, w = out.shape[:2]
+    s = w / 848  # scale drawing sizes to the frame size (848 = width of the course videos)
+    draw_lane(out, lane, command, s)
 
     # status panel (FR-20)
     panel_w, panel_h = int(300 * s), int((150 + 22 * len(extra_lines)) * s)
