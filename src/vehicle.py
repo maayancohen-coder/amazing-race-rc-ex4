@@ -16,6 +16,7 @@ import csv
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+from typing import Optional
 
 import numpy as np
 
@@ -152,6 +153,7 @@ class SimOptions:
     seconds: float = 0.0         # end after this much simulated time (0 = never)
     max_seconds: float = 600.0   # safety limit for runs without a window
     sound: bool = False
+    seed: Optional[int] = None   # camera-noise seed: the same seed replays the same run
 
 
 class SimVehicle(Vehicle):
@@ -164,6 +166,7 @@ class SimVehicle(Vehicle):
         self.opt = options or SimOptions()
         cfg = SimConfig()
         cfg.camera.delay = self.opt.latency_ms / 1000.0
+        cfg.camera.noise_seed = self.opt.seed
         self.sim = Simulator(self.opt.track, style=self.opt.style, obstacles=self.opt.obstacles, config=cfg)
         self.nominal_fps = self.opt.fps
         self._frame, self.state = self.sim.reset()
@@ -306,7 +309,7 @@ class RealCarVehicle(Vehicle):
         checks.append(Check("video", frames > 0,
                             f"{frames} frames in {elapsed:.1f} s" if frames else
                             f"no video from {self.link_cfg.rtsp_url} - is the laptop on the car's WiFi?"))
-        fps = self.link.video_fps or (frames / elapsed if elapsed else 0.0)
+        fps = frames / elapsed if elapsed else 0.0      # measured now, not the stream's (possibly stale) value
         checks.append(Check("video rate", fps >= self.opt.min_video_fps, f"{fps:.1f} FPS"))
         checks.append(Check("delay measured", self.latency_measured,
                             f"{self.camera_ms:.0f} ms" if self.latency_measured

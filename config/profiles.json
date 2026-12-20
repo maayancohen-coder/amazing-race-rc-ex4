@@ -5,7 +5,6 @@
     "corner_speed": 55.0,
     "give_up": 0.0,
     "max_speed": 100.0,
-    "starts_armed": true,
     "results_prefix": "sim"
   },
   "real": {
@@ -13,7 +12,6 @@
     "corner_speed": 26.0,
     "give_up": 4.0,
     "max_speed": 100.0,
-    "starts_armed": false,
     "results_prefix": "real"
   }
 }
