@@ -35,7 +35,7 @@ from src.overlay import draw_overlay
 from src.recorder import RaceRecorder
 
 TELEMETRY = ["wheel", "speed", "state", "track_type", "source", "confidence", "offset", "lookahead",
-             "heading", "process_ms", "true_offset_cm", "lap", "lap_time", "departures", "collisions",
+             "heading", "visible_m", "horizon_s", "process_ms", "true_offset_cm", "lap", "lap_time", "departures", "collisions",
              "violation"]
 
 
@@ -104,8 +104,8 @@ def main():
             recorder.write(state.time, state.frame, frame, overlay, cmd.wheel, cmd.speed, {
                 "wheel": cmd.wheel, "speed": cmd.speed, "state": cmd.state, "track_type": lane.track_type,
                 "source": lane.source, "confidence": lane.confidence, "offset": lane.offset,
-                "lookahead": lane.lookahead, "heading": lane.heading, "process_ms": process_ms,
-                "true_offset_cm": state.offset * 100, "lap": state.lap, "lap_time": state.lap_time,
+                "lookahead": lane.lookahead, "heading": lane.heading, "visible_m": cmd.visible_m,
+                "horizon_s": cmd.horizon_s, "process_ms": process_ms, "true_offset_cm": state.offset * 100, "lap": state.lap, "lap_time": state.lap_time,
                 "departures": state.departures, "collisions": state.collisions,
                 "violation": "+".join(v.kind for v in state.new_violations)})
 
