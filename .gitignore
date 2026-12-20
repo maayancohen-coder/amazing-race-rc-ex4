@@ -226,3 +226,6 @@ __marimo__/
 *.avi
 *.mov
 data/
+
+# Claude Code local settings (personal, may contain secrets)
+.claude/settings.local.json
