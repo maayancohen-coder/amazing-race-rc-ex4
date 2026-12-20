@@ -19,7 +19,7 @@ def test_checksum_is_xor_of_bytes_9_10_11():
 def test_wheel_and_speed_mapping():
     cfg = CarLinkConfig(max_speed=100)
     assert to_bytes(50, 0, cfg) == (0x80, 0x80)
-    assert to_bytes(100, 0, cfg)[0] == 0xC0 and to_bytes(0, 0, cfg)[0] == 0x40
+    assert to_bytes(100, 0, cfg)[0] == 0xC0 and to_bytes(0, 0, cfg)[0] == 0x80 - 0x7F   # left: whole range (measured)
     assert to_bytes(50, 100, cfg)[1] == 0x80 + cfg.throttle_forward_max
     assert to_bytes(50, -100, cfg)[1] == 0x80 - cfg.throttle_reverse_max
     small = to_bytes(50, 1, cfg)[1]

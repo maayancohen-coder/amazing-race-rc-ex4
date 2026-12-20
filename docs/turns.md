@@ -61,3 +61,24 @@ The telemetry now also has `far`, `far_distance`, `n_dashes`, `target`, so a run
 
 Note on the simulator benchmark: the same code gives 11-16 of 18 runs from run to run (camera noise is not
 seeded), so differences of 2-3 runs between versions are noise.
+
+## Turning circle (measured 2026-12-20, results/manual_20261220_184440 / _202538 / _202758 + phone videos)
+
+Full lock, throttle 16 %, on the floor tiles. The car was tracked in the phone videos, the camera motion
+removed (ORB + homography to the first frame), and a circle fitted to the car's path (residual 2-4 px).
+Scale: the floor tile and the car's own length in the same frame (car = 0.125 tile); +-10 %.
+
+| side | steering byte (change from 0x80) | diameter, car lengths | in floor tiles |
+|---|---|---|---|
+| right | 192 (+0x40) | **2.85** | 0.36 |
+| left | 64 (-0x40) | **6.2** | 0.77 |
+| left | 32 (-0x60) | **5.1** | 0.63 |
+| left | 1 (-0x7F) | **4.5** | 0.60 |
+
+* The left side turns much less, and a larger byte helps only partly: the wheels reach their mechanical stop.
+  `car_link` now uses the whole range to the left (`steer_left_range = 0x7F`).
+* The mat's U-turns (dashed middle line) are about 2.3-3.2 car lengths across. To the right the car makes them;
+  to the left, even at 0x7F (4.5), it cannot make the tight one on its own. That needs a reverse manoeuvre
+  (back up a little with the wheel to the other side, then forward again).
+* The simulator's `--real-car` preset uses these numbers (max_steer 24 deg, left 0.63).
+* Not measured yet: whether the RIGHT side also turns further with more than 0x40.
