@@ -53,7 +53,9 @@ def test_both_vehicles_implement_the_interface():
 def test_profiles_give_the_real_car_safe_defaults():
     sim, real = load_profile("sim"), load_profile("real")
     assert real["top_speed"] < sim["top_speed"]
-    assert real["starts_armed"] is False
+    # whether a vehicle starts driving on its own is fixed in the code, never in an editable file
+    assert "starts_armed" not in real and "starts_armed" not in sim
+    assert RealCarVehicle.starts_armed is False
 
 
 def test_real_car_never_moves_before_start():
@@ -88,6 +90,33 @@ def test_no_video_stops_the_car():
     race.arm()
     assert race.step() is None
     assert link.commands[-1] == (50.0, 0.0)
+
+
+def test_real_car_waits_for_the_operator_after_a_video_loss():
+    link = FakeLink()
+    race = Race(real_vehicle(link), ControllerConfig(max_speed=40, corner_speed=26))
+    race.arm()
+    for _ in range(10):
+        race.step()
+    link.frames = False
+    assert race.step() is None
+    assert not race.armed
+    link.frames = True                      # the video comes back
+    before = len(link.commands)
+    for _ in range(20):
+        assert race.step().command.state == "e-stop"
+    assert all(speed == 0 for _, speed in link.commands[before:])
+    race.arm()
+    for _ in range(20):
+        race.step()
+    assert any(speed > 0 for _, speed in link.commands[-20:])
+
+
+def test_the_same_seed_replays_the_same_simulator_run():
+    def run(seed):
+        race = Race(SimVehicle(SimOptions(track="oval", seed=seed)), ControllerConfig())
+        return [race.step().command.wheel for _ in range(30)]
+    assert run(3) == run(3)
 
 
 def test_preflight_blocks_the_real_car_without_video():
@@ -135,7 +164,7 @@ def test_command_line_rejects_simulator_options_for_the_real_car():
 
 def test_command_line_defaults_come_from_the_profile():
     real = parse_args(["--vehicle", "real"])
-    assert real.top_speed == load_profile("real")["top_speed"] and not real.starts_armed
+    assert real.top_speed == load_profile("real")["top_speed"]
     assert real.compensate is False
     sim = parse_args(["--track", "oval", "--headless"])
     assert sim.vehicle == "sim" and sim.compensate is True and sim.mode == "racing"

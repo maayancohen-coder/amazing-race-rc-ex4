@@ -92,6 +92,7 @@ see [How to add a track](docs/how-to-add-a-track.md).
 python -m src.process_video data/fpv/4.mp4 --show         # overlay on a real FPV video -> results/4/
 python -m src.drive --vehicle sim --track wavy --style black   # the car drives itself in the simulator (camera only)
 python -m src.drive --vehicle sim --track oval --laps 2 --record   # -> results/sim_oval_white_<date_time>/
+python -m src.drive --vehicle sim --track oval --laps 2 --seed 3            # same seed = the same run again (camera noise)
 python -m src.drive --vehicle sim --sound                  # beep on every violation
 python -m src.drive --vehicle sim --track oval --relearn   # forget the saved map and learn the track again
 python -m src.drive --vehicle real --record                # the real car (see docs/real-car-setup.md)

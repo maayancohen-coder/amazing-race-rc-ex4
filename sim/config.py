@@ -6,6 +6,7 @@ calibrated against the real car (see docs/simulation-review.md, section 6).
 """
 
 from dataclasses import dataclass, field
+from typing import Optional
 
 
 @dataclass
@@ -16,6 +17,7 @@ class CameraConfig:
     height_above_ground: float = 0.035  # camera height [m]
     pitch_down: float = -3.0         # camera tilt below the horizon [deg]; negative = tilted up
     forward_offset: float = 0.03     # camera position ahead of the rear axle [m]
+    noise_seed: Optional[int] = None  # random camera noise; a fixed number makes a run repeatable
     max_view_distance: float = 3.0   # ground beyond this distance is not drawn [m]
     delay: float = 0.0               # video delay [s]: the program gets the picture from this long ago, like the
                                      # real car's WiFi camera (measure it with src/measure_latency.py)

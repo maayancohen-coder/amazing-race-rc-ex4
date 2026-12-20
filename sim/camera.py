@@ -106,7 +106,7 @@ class FisheyeCamera:
 
         self.focal = f
         self.panorama = make_room_panorama()
-        self._rng = np.random.default_rng()
+        self._rng = np.random.default_rng(cfg.noise_seed)
 
     def project(self, fwd, left, up):
         """Project points given in the car frame (rear axle, meters) to pixels.

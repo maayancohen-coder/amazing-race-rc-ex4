@@ -110,7 +110,12 @@ class Race:
     def step(self) -> Snapshot:
         frame = self.vehicle.read()
         if frame is None:            # no video: stop and let the caller decide
-            self.vehicle.stop()
+            if self.vehicle.starts_armed:
+                self.vehicle.stop()
+            else:
+                # the real car must not drive off on its own when the video comes back:
+                # pause, so the operator has to press DRIVE / ENTER again
+                self.pause()
             return None
         start = time.perf_counter()
         dt = 1.0 / self.vehicle.nominal_fps if self._prev_time is None else max(1e-3, frame.time - self._prev_time)
