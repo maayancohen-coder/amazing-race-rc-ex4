@@ -58,6 +58,7 @@ button:disabled { opacity: .35; cursor: not-allowed; }
 .toggle input { width: 20px; height: 20px; accent-color: var(--green); }
 .primary { background: var(--green); color: #000; border-color: var(--green); font-weight: 700; letter-spacing: .06em; }
 .primary.pause { background: var(--amber); border-color: var(--amber); }
+.controls button.current { outline: 3px solid #fff; outline-offset: 2px; }
 .big { width: 100%; padding: 18px; font-size: 20px; font-family: var(--mono); }
 .secondary { border-color: var(--cyan); color: var(--cyan); }
 .danger-outline { border-color: var(--red); color: var(--red); }

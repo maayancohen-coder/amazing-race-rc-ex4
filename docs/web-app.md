@@ -7,7 +7,7 @@ pip install -r requirements.txt
 python -m web
 ```
 
-The laptop prints an address and a QR code, for example `http://192.168.1.20:8000/?key=Ab3xY9`.
+The laptop prints an address and a QR code, for example `http://192.168.1.20:8000/?key=Xq3...` (22 characters).
 Scan it with a phone on the **same network** as the laptop. On the real car this means: the laptop
 and the phone both join the car's WiFi. The page needs no internet, so it also works on the car's WiFi.
 
@@ -15,12 +15,18 @@ The `key` in the link is a new random key every time the server starts. Without 
 open: anyone else on the same WiFi could otherwise drive the car. After the first visit the phone
 keeps the key in a cookie. (`python -m web --no-key` turns this off – only on a private network.)
 
+**What the key does not protect.** The page is plain HTTP, so the key travels in clear text. Someone
+who can sniff the WiFi (an open network, or anyone who knows its password) can copy it. On the car's
+WiFi that person could also send commands straight to the car: the car's own UDP protocol has no
+password at all. So the key keeps other phones out of the app; it does not make the car itself secure.
+Keep the car's WiFi to the team, and use the EMERGENCY STOP / dead-man below.
+
 ## Screens
 
 | Screen | What you do there |
 |---|---|
 | **Race** | Choose **SIMULATOR** or **REAL CAR**, the track, colors, obstacles, laps, driving mode, speeds, recording → **START** (1 tap with the defaults). |
-| **Live** | Video with the HUD, telemetry tiles, graphs of the last 10 s, DRIVE / PAUSE, ±5 % speed, RESET (simulator), END RACE. The red **EMERGENCY STOP** bar is always at the bottom while a race runs. |
+| **Live** | Video with the HUD, telemetry tiles, graphs of the last 10 s, separate **DRIVE** and **PAUSE** buttons, ±5 % speed, RESET (simulator), END RACE. The red **EMERGENCY STOP** bar is always at the bottom while a race runs. |
 | **Races** | Every recorded race in `results/` (simulator and real car, also the ones driven from the command line). Tap one for the **Debrief**: frame-by-frame replay synchronized with the telemetry graph, events on the timeline and in a list (tap to jump), summary, **Copy to cloud**. |
 
 ## Simulator or real car
@@ -38,10 +44,16 @@ The race runs in its own process (`web/worker.py`), not in the web server:
 
 | What happens | Result |
 |---|---|
-| The phone's page closes, freezes or loses WiFi | Simulator: keeps driving. **Real car: paused within 0.6 s** (the page sends a "ping" every 0.15 s – a dead-man switch). DRIVE does not work without a live connection. |
+| The phone's page closes, freezes, is hidden (screen locked, other tab) or loses WiFi | Simulator: keeps driving. **Real car: paused within 0.5 s.** The phone that pressed DRIVE is the dead-man: it pings every 0.1 s, and the car pauses after 0.35 s without a ping, or at once if its connection closes. Pings from any other open page (the laptop, a second phone) do not count. DRIVE does not work without a live connection. |
 | EMERGENCY STOP | Sent on two paths at once (the live connection and a normal request); the car stops at once. |
-| The web server is stopped (Ctrl+C) or crashes | The race process stops the vehicle and saves the recording. |
+| The web server is stopped (Ctrl+C) or crashes | The race process stops the vehicle and saves the recording – also in the simulator (nobody could see or stop the race any more). |
+| The video stops for 2 s (real car) | The car stops and is **paused**: when the video returns it waits for DRIVE. |
 | The race process crashes | The car stops by itself: it gets no more commands (`CarLink` heartbeat, 0.5 s). |
+
+The timings are in `config/web.json` (`deadman_s`, `ping_ms`, `telemetry_hz`, `stream_fps`, `jpeg_quality`, `key_bytes`).
+
+**Races from git have no video.** `*.mp4` is not committed (`.gitignore`), so on a fresh clone the
+Debrief of the sample races shows the graphs and events but no picture.
 
 ## Cloud copy (Firebase, optional)
 

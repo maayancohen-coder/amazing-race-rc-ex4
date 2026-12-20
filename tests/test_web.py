@@ -50,7 +50,7 @@ def test_every_request_needs_the_key():
 
 def test_options(client):
     data = client.get("/api/options").json()
-    assert "oval" in data["tracks"] and data["profiles"]["real"]["starts_armed"] is False
+    assert "oval" in data["tracks"] and data["profiles"]["real"]["top_speed"] < data["profiles"]["sim"]["top_speed"]
 
 
 def test_form_values_are_checked():
@@ -153,3 +153,79 @@ def test_cloud_is_off_without_a_key(tmp_path):
     assert not cloud.enabled and "no key file" in cloud.error
     with pytest.raises(RuntimeError):
         cloud.upload("anything")
+
+
+def test_bad_json_bodies_are_400_not_500(client):
+    for body in ("[1, 2]", '{"top_speed": [1]}', '{"style": ["white"]}', '{"laps": "2.5"}', "not json"):
+        r = client.post("/api/race/start", content=body)
+        assert r.status_code == 400, body
+
+
+def test_api_description_is_not_public():
+    with TestClient(create_app(key=KEY)) as c:
+        for path in ("/docs", "/redoc", "/openapi.json"):
+            assert c.get(path).status_code == 404
+
+
+def test_settings_come_from_the_config_file():
+    from web.server import load_settings
+    settings = load_settings()
+    assert settings["deadman_s"] <= 0.4 and settings["ping_ms"] <= 150    # Issue #17: stop within 0.5 s
+    assert len(create_app(settings={"key_bytes": 16}).state.key) >= 20
+
+
+class _Pipe:
+    def __init__(self):
+        self.sent = []
+
+    def send(self, item):
+        self.sent.append(item)
+
+
+@pytest.fixture()
+def real_race(monkeypatch):
+    """Make RaceManager believe a real-car race is running (no process, no car)."""
+    from web.server import RaceManager
+    monkeypatch.setattr(RaceManager, "running", property(lambda self: True))
+    monkeypatch.setattr(RaceManager, "shutdown", lambda self: None)
+
+    def prepare(manager):
+        manager.commands = _Pipe()
+        manager.status["mode"] = "real"
+        return manager
+    return prepare
+
+
+def test_only_the_phone_that_pressed_drive_is_the_dead_man(real_race):
+    from web.server import RaceManager
+    manager = real_race(RaceManager())
+    phone, laptop = object(), object()
+    manager.drive(phone)
+    assert manager.commands.sent == ["arm"]
+    manager.last_ping.value = 0.0
+    manager.ping(laptop)                       # another open page does not keep the car driving
+    assert manager.last_ping.value == 0.0
+    manager.ping(phone)
+    assert manager.last_ping.value > 0
+    manager.disconnected(laptop)
+    assert manager.commands.sent == ["arm"]
+    manager.disconnected(phone)                # the operator's connection closes: pause at once
+    assert manager.commands.sent == ["arm", "pause"]
+    assert manager.last_ping.value == 0.0
+
+
+def test_the_real_car_is_armed_only_over_the_live_connection(real_race):
+    with TestClient(create_app(key="")) as c:
+        manager = real_race(c.app.state.manager)
+        assert c.post("/api/race/arm").status_code == 409
+        assert manager.commands.sent == []
+        with c.websocket_connect("/ws") as ws:
+            ws.receive_json()
+            ws.send_text("drive")
+            ws.receive_json()
+            ws.receive_json()
+            assert manager.commands.sent == ["arm"]
+        deadline = time.time() + 2               # closing the page pauses the car
+        while time.time() < deadline and manager.commands.sent[-1] != "pause":
+            time.sleep(0.02)
+        assert manager.commands.sent == ["arm", "pause"]

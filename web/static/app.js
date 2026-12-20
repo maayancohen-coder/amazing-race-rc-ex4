@@ -83,7 +83,7 @@ $("start").addEventListener("click", async () => {
                                                      obstacles: $("obstacles").checked, laps: $("laps").value });
   try {
     $("start").disabled = true;
-    state.history = [];
+    state.history = []; state.telemetry = null; $("tiles").innerHTML = "";
     await api("/api/race/start", { method: "POST", body: JSON.stringify(body) });
     showTab("live");
   } catch (err) { $("start-hint").textContent = err.message; }
@@ -92,7 +92,13 @@ $("start").addEventListener("click", async () => {
 
 // ------------------------------------------------------------------------------------------- Live tab
 const command = (name) => api(`/api/race/${name}`, { method: "POST" }).catch((e) => addLocalMessage(e.message));
-$("arm").addEventListener("click", () => command(state.telemetry && state.telemetry.armed ? "pause" : "arm"));
+// two buttons, never one toggle: a tap meant as PAUSE must never arm the car because the telemetry was stale.
+// DRIVE goes over the live connection: this page then is the real car's dead-man (its pings keep it driving).
+$("arm").addEventListener("click", () => {
+  if (state.ws && state.ws.readyState === 1) state.ws.send("drive");
+  else addLocalMessage("no live connection – cannot DRIVE");
+});
+$("pause").addEventListener("click", () => command("pause"));
 $("faster").addEventListener("click", () => command("faster"));
 $("slower").addEventListener("click", () => command("slower"));
 $("reset").addEventListener("click", () => command("reset"));
@@ -123,7 +129,7 @@ function renderStatus() {
   $("start").disabled = running;
   $("start-hint").textContent = running ? "A race is running – end it before starting another (or switching vehicle)." : "";
   document.querySelectorAll("#vehicle button").forEach((b) => (b.disabled = running));
-  ["arm", "faster", "slower", "reset", "end"].forEach((id) => ($(id).disabled = !running));
+  ["arm", "pause", "faster", "slower", "reset", "end"].forEach((id) => ($(id).disabled = !running));
   document.querySelectorAll(".sim-only").forEach((el) => el.classList.toggle("hidden", s.mode !== "sim"));
   const checks = s.preflight || [];
   $("preflight").classList.toggle("hidden", !checks.length || s.mode !== "real");
@@ -132,12 +138,12 @@ function renderStatus() {
   renderMessages();
 }
 
-function tile(k, v, cls = "") { return `<div class="tile ${cls}"><div class="k">${k}</div><div class="v">${v}</div></div>`; }
+function tile(k, v, cls = "") { return `<div class="tile ${cls}"><div class="k">${k}</div><div class="v">${escapeHtml(v)}</div></div>`; }
 
 function renderTelemetry(t) {
   const armed = !!t.armed;
-  $("arm").textContent = armed ? "PAUSE" : "DRIVE";
-  $("arm").classList.toggle("pause", armed);
+  $("arm").classList.toggle("current", armed);
+  $("pause").classList.toggle("current", !armed);
   const lost = ["search", "hold", "reverse"].includes(t.state), stopped = ["stop", "e-stop"].includes(t.state);
   const html = [
     tile("State", (t.state || "–").toUpperCase(), stopped ? "red" : lost ? "amber" : ""),
@@ -202,13 +208,15 @@ function connect() {
   const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
   state.ws = ws;
   let pinger = null;
-  ws.onopen = () => { pinger = setInterval(() => ws.readyState === 1 && ws.send("ping"), 150); };
+  // pings only while the page is on screen: a locked phone or a hidden tab lets the dead-man pause the car
+  const ping = () => ws.readyState === 1 && document.visibilityState === "visible" && ws.send("ping");
+  ws.onopen = () => { pinger = setInterval(ping, (state.options && state.options.ping_ms) || 100); };
   ws.onmessage = (msg) => {
     const data = JSON.parse(msg.data);
     const wasRunning = state.status.running;
     state.status = data.status;
     if (data.telemetry) { state.telemetry = data.telemetry; renderTelemetry(data.telemetry); }
-    if (state.status.running && !wasRunning) startVideo();
+    if (state.status.running && !wasRunning) { state.history = []; $("tiles").innerHTML = ""; startVideo(); }
     if (!state.status.running) state.telemetry = null;
     renderStatus();
   };
@@ -239,9 +247,10 @@ async function loadRaces() {
     b.className = "race card";
     const name = r.track ? `${r.track} · ${r.style}` : r.id;
     const when = new Date(r.started).toLocaleString([], { dateStyle: "short", timeStyle: "short" });
-    b.innerHTML = `<span class="m ${r.mode}">${r.mode.toUpperCase()}</span><span class="name">${escapeHtml(name)}</span>
+    const mode = escapeHtml(String(r.mode || ""));
+    b.innerHTML = `<span class="m ${mode}">${mode.toUpperCase()}</span><span class="name">${escapeHtml(name)}</span>
       <span class="cloud">${r.synced ? "☁ synced" : ""}</span>
-      <span class="meta">${when} · ${fmt(s.duration_s, 0)} s${s.laps !== undefined ? ` · ${s.laps} laps` : ""} · ${s.violations ?? 0} viol. · lost ${fmt(s.lost_percent, 0)}%</span>`;
+      <span class="meta">${escapeHtml(when)} · ${fmt(s.duration_s, 0)} s${s.laps !== undefined ? ` · ${escapeHtml(s.laps)} laps` : ""} · ${escapeHtml(s.violations ?? 0)} viol. · lost ${fmt(s.lost_percent, 0)}%</span>`;
     b.addEventListener("click", () => openDebrief(r.id));
     $("race-list").appendChild(b);
   });
@@ -253,7 +262,7 @@ async function openDebrief(id) {
   const race = await api(`/api/races/${encodeURIComponent(id)}`);
   Object.assign(debrief, { race, frame: 0 });
   $("race-list").classList.add("hidden"); $("debrief").classList.remove("hidden");
-  $("d-title").textContent = `${race.mode.toUpperCase()} · ${race.track ? race.track + " · " + race.style : race.id}`;
+  $("d-title").textContent = `${String(race.mode || "").toUpperCase()} · ${race.track ? race.track + " · " + race.style : race.id}`;
   const n = (race.telemetry.frame || []).length;
   $("d-seek").max = Math.max(0, n - 1);
   $("d-frame").classList.toggle("hidden", !race.has_video);
@@ -265,7 +274,7 @@ async function openDebrief(id) {
   const s = race.summary || {};
   const keys = ["duration_s", "fps", "laps", "mean_speed", "violations", "line_lost", "lost_percent", "longest_loss_s",
                 "wheel_full_lock", "stops", "mean_process_ms", "mean_delay_ms"];
-  $("d-summary").innerHTML = keys.filter((k) => s[k] !== undefined).map((k) => `<dt>${k.replace(/_/g, " ")}</dt><dd>${s[k]}</dd>`).join("");
+  $("d-summary").innerHTML = keys.filter((k) => s[k] !== undefined).map((k) => `<dt>${k.replace(/_/g, " ")}</dt><dd>${escapeHtml(s[k])}</dd>`).join("");
   $("d-sync").disabled = !state.options.cloud.enabled;
   $("d-sync-state").textContent = race.synced ? "already in the cloud" : (state.options.cloud.enabled ? "" : state.options.cloud.error);
   seek(0);

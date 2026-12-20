@@ -7,7 +7,12 @@ Races (all recorded races -> Debrief). The race itself runs in its own process (
 
 Security: anyone on the same WiFi could open the page and drive the car, so every request needs the
 session key that is printed (and put in the QR code) when the server starts. The key is kept in a
-cookie after the first visit.
+cookie after the first visit. The key travels in clear text (plain HTTP), so it keeps out other
+phones on the WiFi, not someone who sniffs it - see docs/web-app.md.
+
+Dead-man (real car): only the browser that pressed DRIVE (over its live connection) keeps the car
+driving. Its pings count, nobody else's; if it disconnects the car is paused at once, if it goes
+silent for deadman_s the race process pauses the car.
 """
 
 import asyncio
@@ -34,11 +39,27 @@ STATIC = Path(__file__).resolve().parent / "static"
 COOKIE = "race_key"
 DRIVING_MODES = ["racing", "center", "road"]
 COMMANDS = {"arm", "pause", "faster", "slower", "reset", "stop"}
-TELEMETRY_HZ = 15                # >= 10 per second (NFR-4)
+CONFIG = Path(__file__).resolve().parent.parent / "config" / "web.json"
+DEFAULTS = {"deadman_s": 0.35, "ping_ms": 100, "telemetry_hz": 15,     # telemetry >= 10 per second (NFR-4)
+            "stream_fps": 20, "jpeg_quality": 70, "key_bytes": 16}
+
+
+def load_settings(path: Path = CONFIG) -> dict:
+    """config/web.json over the defaults (NFR-13)."""
+    try:
+        loaded = json.loads(Path(path).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        loaded = {}
+    return {**DEFAULTS, **{k: v for k, v in loaded.items() if not k.startswith("_")}}
 
 
 def race_argv(options: dict) -> list:
     """Turn the form on the phone into src.drive options. Only known values pass (no free text)."""
+    if not isinstance(options, dict):
+        raise ValueError("the race options must be a JSON object")
+    for name in ("vehicle", "mode", "track", "style"):
+        if options.get(name) is not None and not isinstance(options[name], str):
+            raise ValueError(f"{name} must be text")
     vehicle = options.get("vehicle", "sim")
     if vehicle not in ("sim", "real"):
         raise ValueError("vehicle must be sim or real")
@@ -52,7 +73,7 @@ def race_argv(options: dict) -> list:
     profile = load_profile(vehicle)
     for key, flag in (("top_speed", "--top-speed"), ("corner_speed", "--corner-speed")):
         if options.get(key) not in (None, ""):
-            value = float(options[key])
+            value = _number(options[key], key)
             if not 5 <= value <= profile["max_speed"]:
                 raise ValueError(f"{key} must be 5..{profile['max_speed']:.0f}")
             argv += [flag, f"{value:g}"]
@@ -66,7 +87,10 @@ def race_argv(options: dict) -> list:
         argv += ["--track", track, "--style", style, "--headless"]
         if options.get("obstacles"):
             argv.append("--obstacles")
-        laps = int(options.get("laps") or 0)
+        laps = _number(options.get("laps") or 0, "laps")
+        if laps != int(laps):
+            raise ValueError("laps must be a whole number")
+        laps = int(laps)
         if not 0 <= laps <= 50:
             raise ValueError("laps must be 0..50")
         if laps:
@@ -74,10 +98,24 @@ def race_argv(options: dict) -> list:
     return argv
 
 
+def _number(value, name) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise ValueError(f"{name} must be a number")
+    try:
+        number = float(value)
+    except ValueError:
+        raise ValueError(f"{name} must be a number")
+    if number != number or number in (float("inf"), float("-inf")):
+        raise ValueError(f"{name} must be a number")
+    return number
+
+
 class RaceManager:
     """Starts / stops the race process and keeps its newest frame, telemetry and messages."""
 
-    def __init__(self, cloud: CloudSync = None, auto_sync: bool = True):
+    def __init__(self, cloud: CloudSync = None, auto_sync: bool = True, settings: dict = None):
+        self.settings = settings or dict(DEFAULTS)
+        self.controller = None       # the live connection that pressed DRIVE: the real car's dead-man
         self.ctx = mp.get_context("spawn")          # same behaviour on Windows and Linux
         self.cloud = cloud
         self.auto_sync = auto_sync
@@ -100,10 +138,11 @@ class RaceManager:
             self.commands, child = self.ctx.Pipe()
             self.last_ping.value = time.time()
             self.proc = self.ctx.Process(target=run_worker, args=(argv, child, self.events, self.frames,
-                                                                    self.last_ping), daemon=False)
+                                                                    self.last_ping, self.settings), daemon=False)
             self.proc.start()
-            self.telemetry, self.jpeg = None, None
-            self.status.update(running=True, mode=argv[1], phase="preflight", preflight=None, messages=[])
+            self.telemetry, self.jpeg, self.controller = None, None, None
+            # nothing of the previous race may be shown next to this one
+            self.status.update(running=True, mode=argv[1], phase="preflight", preflight=None, messages=[], last=None)
         threading.Thread(target=self._pump, args=(self.proc, self.events, self.frames), daemon=True).start()
         return argv
 
@@ -115,12 +154,32 @@ class RaceManager:
         self.commands.send(name)
 
     def emergency_stop(self):
-        """Pause the car and, if the process does not answer, end it (the car stops by its heartbeat)."""
+        """Pause the car (the browser also sends a normal pause request: two paths at once)."""
         if self.running:
             self.commands.send("pause")
 
-    def ping(self):
-        self.last_ping.value = time.time()
+    def drive(self, client):
+        """DRIVE pressed on a live connection: that connection becomes the dead-man."""
+        if not self.running:
+            raise RuntimeError("no race is running")
+        with self.lock:
+            self.controller = client
+            self.last_ping.value = time.time()
+        self.commands.send("arm")
+
+    def ping(self, client):
+        if client is not None and client is self.controller:
+            self.last_ping.value = time.time()
+
+    def disconnected(self, client):
+        """The operator's live connection closed: pause the real car at once."""
+        with self.lock:
+            if client is None or client is not self.controller:
+                return
+            self.controller = None
+            self.last_ping.value = 0.0
+        if self.running and self.status.get("mode") == "real":
+            self.commands.send("pause")
 
     @property
     def running(self):
@@ -192,17 +251,19 @@ class RaceManager:
 
 
 # ---------------------------------------------------------------------------------------------- app
-def create_app(key: str = None, cloud: CloudSync = None, auto_sync: bool = True) -> FastAPI:
+def create_app(key: str = None, cloud: CloudSync = None, auto_sync: bool = True, settings: dict = None) -> FastAPI:
     """key=None makes a random session key; key="" turns the key check off (tests only)."""
-    key = secrets.token_urlsafe(6) if key is None else key
-    manager = RaceManager(cloud, auto_sync)
+    settings = load_settings() if settings is None else {**DEFAULTS, **settings}
+    key = secrets.token_urlsafe(int(settings["key_bytes"])) if key is None else key
+    manager = RaceManager(cloud, auto_sync, settings)
     frames = races.FrameReader()
     @asynccontextmanager
     async def lifespan(_app):
         yield
         manager.shutdown()           # Ctrl+C: a running race is stopped and saved first
 
-    app = FastAPI(title="Amazing Race", lifespan=lifespan)
+    # no /docs, /redoc, /openapi.json: they would describe the API to anyone on the WiFi without the key
+    app = FastAPI(title="Amazing Race", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.key, app.state.manager, app.state.cloud = key, manager, cloud
 
     def allowed(request) -> bool:
@@ -238,12 +299,17 @@ def create_app(key: str = None, cloud: CloudSync = None, auto_sync: bool = True)
     def options():
         return {"tracks": Track.available(), "styles": sorted(STYLES), "driving_modes": DRIVING_MODES,
                 "profiles": {m: load_profile(m) for m in ("sim", "real")},
-                "cloud": {"enabled": bool(cloud and cloud.enabled), "error": cloud.error if cloud else "off"}}
+                "cloud": {"enabled": bool(cloud and cloud.enabled), "error": cloud.error if cloud else "off"},
+                "ping_ms": settings["ping_ms"]}
 
     @app.post("/api/race/start")
     async def start(request: Request):
         try:
-            argv = manager.start(await request.json())
+            options = await request.json()
+        except ValueError:
+            raise HTTPException(400, "the race options must be JSON")
+        try:
+            argv = manager.start(options)
         except ValueError as error:
             raise HTTPException(400, str(error))
         except RuntimeError as error:
@@ -252,6 +318,9 @@ def create_app(key: str = None, cloud: CloudSync = None, auto_sync: bool = True)
 
     @app.post("/api/race/{name}")
     def command(name: str):
+        if name == "arm" and manager.running and manager.status.get("mode") == "real":
+            # the real car is armed only over a live connection, which then is its dead-man
+            raise HTTPException(409, "press DRIVE on the Live screen (needs the live connection)")
         try:
             manager.command(name)
         except ValueError:
@@ -266,20 +335,26 @@ def create_app(key: str = None, cloud: CloudSync = None, auto_sync: bool = True)
 
     @app.websocket("/ws")
     async def live(ws: WebSocket):
-        """Telemetry to the phone (TELEMETRY_HZ); pings from the phone (the real car's dead-man)."""
+        """Telemetry to the phone (telemetry_hz); DRIVE, pings and E-STOP from the phone."""
         given = ws.cookies.get(COOKIE) or ws.query_params.get("key") or ws.headers.get("x-race-key")
         if key and not (given and secrets.compare_digest(given, key)):
             await ws.close(code=4401)
             return
         await ws.accept()
+        client = object()            # identifies this connection (the dead-man is one connection)
 
         async def receive():
             while True:
                 message = await ws.receive_text()
                 if message == "ping":
-                    manager.ping()
+                    manager.ping(client)
                 elif message == "estop":
                     manager.emergency_stop()
+                elif message == "drive":
+                    try:
+                        manager.drive(client)
+                    except RuntimeError:
+                        pass
 
         receiver = asyncio.create_task(receive())
         last = -1
@@ -290,11 +365,12 @@ def create_app(key: str = None, cloud: CloudSync = None, auto_sync: bool = True)
                 if seq != last and telemetry is not None:
                     payload["telemetry"], last = telemetry, seq
                 await ws.send_text(json.dumps(payload, default=str))
-                await asyncio.sleep(1 / TELEMETRY_HZ)
+                await asyncio.sleep(1 / settings["telemetry_hz"])
         except (WebSocketDisconnect, RuntimeError):
             pass
         finally:
             receiver.cancel()
+            manager.disconnected(client)
 
     @app.get("/video.mjpg")
     async def video(request: Request):
