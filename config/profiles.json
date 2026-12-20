@@ -1,0 +1,17 @@
+{
+  "_comment": "Per-mode defaults (NFR-13). Command-line options override them. Speeds in %, times in s.",
+  "sim": {
+    "top_speed": 100.0,
+    "corner_speed": 55.0,
+    "give_up": 0.0,
+    "max_speed": 100.0,
+    "results_prefix": "sim"
+  },
+  "real": {
+    "top_speed": 40.0,
+    "corner_speed": 26.0,
+    "give_up": 4.0,
+    "max_speed": 100.0,
+    "results_prefix": "real"
+  }
+}

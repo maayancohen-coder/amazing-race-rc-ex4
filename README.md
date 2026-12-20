@@ -90,12 +90,22 @@ see [How to add a track](docs/how-to-add-a-track.md).
 
 ```bash
 python -m src.process_video data/fpv/4.mp4 --show         # overlay on a real FPV video -> results/4/
-python -m src.drive_sim --track wavy --style black         # the car drives itself in the simulator (camera only)
-python -m src.drive_sim --track oval --laps 2 --record     # record a race -> results/sim_oval_white/
-python -m src.drive_sim --sound                            # beep on every violation
-python -m src.drive_sim --track oval --relearn             # forget the saved map and learn the track again
-python -m src.drive_real --record                          # the real car (see docs/real-car-setup.md)
+python -m src.drive --vehicle sim --track wavy --style black   # the car drives itself in the simulator (camera only)
+python -m src.drive --vehicle sim --track oval --laps 2 --record   # -> results/sim_oval_white_<date_time>/
+python -m src.drive --vehicle sim --track oval --laps 2 --seed 3            # same seed = the same run again (camera noise)
+python -m src.drive --vehicle sim --sound                  # beep on every violation
+python -m src.drive --vehicle sim --track oval --relearn   # forget the saved map and learn the track again
+python -m src.drive --vehicle real --record                # the real car (see docs/real-car-setup.md)
 ```
+
+**Simulator or real car – one program.** `--vehicle sim` (default) or `--vehicle real` switches only the
+vehicle (`src/vehicle.py`); the detector, controller, overlay, recording and telemetry are the same
+(`src/race.py`). Defaults for each vehicle are in `config/profiles.json` (the real car gets lower speeds and a
+give-up time). On the real car a preflight checklist runs first (video arriving, video rate, delay measured),
+and the car does not move until you press ENTER. The screen always shows `[SIM]` or `[REAL]`, and every
+recording saves `mode` in `telemetry.csv`, `summary.json` and `race.json`.
+`python -m src.drive_sim` and `python -m src.drive_real` still work (same as `--vehicle sim` / `--vehicle real`).
+`--mode` is still the driving mode (racing / center / road).
 
 Each processed video / race produces `overlay.mp4`, `commands.csv` (`time, frame, wheel, speed`,
 one row per original frame, with the real frame timestamp) and `telemetry.csv`.

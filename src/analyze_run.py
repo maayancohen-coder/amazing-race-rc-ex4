@@ -114,8 +114,10 @@ def summarize(rows, events):
         summary["mean_process_ms"] = round(sum(_f(r, "process_ms") for r in rows) / n, 1)
     if "delay_ms" in rows[0]:
         summary["mean_delay_ms"] = round(sum(_f(r, "delay_ms") for r in rows) / n, 0)
-    if "lap" in rows[0]:
+    if rows[0].get("lap") not in (None, ""):          # simulator only (the real car has no lap counter yet)
         summary["laps"] = int(_f(rows[-1], "lap"))
+    if rows[0].get("mode"):
+        summary["mode"] = rows[0]["mode"]
     return summary
 
 
