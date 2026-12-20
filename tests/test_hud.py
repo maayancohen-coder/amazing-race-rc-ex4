@@ -44,21 +44,45 @@ def test_out_of_range_and_missing_values(snapshot):
     draw_hud(snapshot.frame.image, lane, cmd, t)                 # must not raise
 
 
+def _hud(snapshot, wheel=50.0, offset=0.0, **telemetry):
+    t = dict(snapshot.telemetry, **telemetry)
+    lane = replace(snapshot.lane, offset=offset, found=True)
+    return draw_hud(snapshot.frame.image, lane, replace(snapshot.command, wheel=wheel), t)
+
+
+def test_out_of_range_values_are_clamped(snapshot):
+    """Issue #19: out-of-range values are drawn at the end of their scale, never outside it."""
+    from src.hud import _Pen
+    pen = _Pen(snapshot.frame.image)
+    # confidence 7 is drawn exactly like the maximum, 1.0 (bar and value)
+    assert np.array_equal(_hud(snapshot, confidence=7.0), _hud(snapshot, confidence=1.0))
+    # the deviation diamond stops at 1.2 (row of the deviation scale)
+    rows = slice(pen.p(70) - pen.p(7), pen.p(70) + pen.p(7))
+    assert np.array_equal(_hud(snapshot, offset=9.0)[rows], _hud(snapshot, offset=1.2)[rows])
+    # the wheel pointer stops at full lock (row of the pointer, under the scale)
+    rows = slice(pen.p(44) + pen.p(2), pen.p(44) + pen.p(12))
+    assert np.array_equal(_hud(snapshot, wheel=-40.0)[rows], _hud(snapshot, wheel=0.0)[rows])
+    assert np.array_equal(_hud(snapshot, wheel=140.0)[rows], _hud(snapshot, wheel=100.0)[rows])
+    # and an in-range change does move them
+    assert not np.array_equal(_hud(snapshot, wheel=30.0)[rows], _hud(snapshot, wheel=0.0)[rows])
+
+
 def test_lost_lane_without_detection(snapshot):
     lane = replace(snapshot.lane, found=False, middle_curve=[], dashes=[])
     draw_hud(snapshot.frame.image, lane, replace(snapshot.command, state="search"), snapshot.telemetry)
 
 
 def test_hud_is_fast_enough(snapshot):
-    """Issue #19: < 3 ms per frame (checked loosely here so a slow test machine does not fail it)."""
+    """Issue #19: < 3 ms per frame at 848x480 (QA measured 1.5 ms median; a little slack for slow machines)."""
     import cv2
     big = cv2.resize(snapshot.frame.image, (848, 480))
     times = []
-    for _ in range(20):
+    draw_hud(big, snapshot.lane, snapshot.command, snapshot.telemetry)     # warm-up
+    for _ in range(30):
         start = time.perf_counter()
         draw_hud(big, snapshot.lane, snapshot.command, snapshot.telemetry)
         times.append(time.perf_counter() - start)
-    assert np.median(times) < 0.010
+    assert np.median(times) < 0.003
 
 
 def test_classic_view_still_available():

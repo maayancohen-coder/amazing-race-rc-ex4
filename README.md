@@ -102,6 +102,7 @@ Races can also be copied to Firebase (optional). Details: [Web app guide](docs/w
 python -m src.process_video data/fpv/4.mp4 --show         # overlay on a real FPV video -> results/4/
 python -m src.drive --vehicle sim --track wavy --style black   # the car drives itself in the simulator (camera only)
 python -m src.drive --vehicle sim --track oval --laps 2 --record   # -> results/sim_oval_white_<date_time>/
+python -m src.drive --vehicle sim --track oval --laps 2 --seed 3            # same seed = the same run again (camera noise)
 python -m src.drive --vehicle sim --sound                  # beep on every violation
 python -m src.drive --vehicle sim --track oval --relearn   # forget the saved map and learn the track again
 python -m src.drive --vehicle real --record                # the real car (see docs/real-car-setup.md)
@@ -127,7 +128,7 @@ the left; confidence and look-ahead bars on the right; in the picture, the fligh
 and the flight director cross (where the controller aims). Bottom: data block (track, FPS, processing, delay) and
 chronometer (lap, lap time, best lap). `--hud classic` shows the old text panel.
 
-| Driving | Line lost + violation | Real car, paused |
+| Driving | Line lost + violation | Real-car mode, paused (simulator picture, staged values) |
 |---|---|---|
 | ![HUD](docs/images/hud_drive.jpg) | ![HUD warning](docs/images/hud_warning.jpg) | ![HUD paused](docs/images/hud_real_paused.jpg) |
 

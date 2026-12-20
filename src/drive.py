@@ -36,7 +36,7 @@ from src.driving_options import add_driving_args, controller_config, make_memory
 from src.race import Race, load_profile
 from src.vehicle import MODES, PreflightError, RealCarVehicle, RealOptions, SimOptions, SimVehicle
 
-SIM_ONLY = ("track", "style", "obstacles", "laps", "seconds", "fps", "headless", "sound")
+SIM_ONLY = ("track", "style", "obstacles", "laps", "seconds", "fps", "headless", "sound", "seed")
 
 
 def make_parser(mode: str) -> argparse.ArgumentParser:
@@ -66,6 +66,7 @@ def make_parser(mode: str) -> argparse.ArgumentParser:
     sim.add_argument("--laps", type=int, default=None, help="stop after this many laps (0 = never)")
     sim.add_argument("--seconds", type=float, default=None, help="stop after this much simulated time")
     sim.add_argument("--fps", type=float, default=None, help="simulation frame rate (default 30)")
+    sim.add_argument("--seed", type=int, default=None, help="camera-noise seed: the same seed replays the same run")
     sim.add_argument("--headless", action="store_true", default=None, help="no window (needs --track)")
     sim.add_argument("--sound", action="store_true", default=None, help="beep when a violation happens")
 
@@ -90,7 +91,6 @@ def parse_args(argv=None):
     profile = load_profile(args.vehicle)
     if args.compensate is None:
         args.compensate = bool(profile.get("compensate", args.vehicle == "sim"))
-    args.starts_armed = profile["starts_armed"]
     args.results_prefix = profile["results_prefix"]
     if args.vehicle == "sim":
         args.style = args.style or "white"
@@ -107,7 +107,8 @@ def build_vehicle(args):
     if args.vehicle == "sim":
         return SimVehicle(SimOptions(track=args.track, style=args.style, obstacles=args.obstacles, fps=args.fps,
                                      latency_ms=args.latency or 0.0, compensate=args.compensate,
-                                     laps=args.laps, seconds=args.seconds, sound=args.sound))
+                                     laps=args.laps, seconds=args.seconds, sound=args.sound,
+                                     seed=args.seed))
     return RealCarVehicle(RealOptions(link=link_config(args), latency_ms=args.latency, compensate=args.compensate,
                                       speed_scale=args.speed_scale))
 
@@ -132,7 +133,7 @@ def run_window(race: Race, headless: bool = False):
     while not race.finished:
         snapshot = race.step()
         if snapshot is None:
-            print("No video for 2 seconds - the car is stopped. Check the WiFi connection.")
+            print("No video for 2 seconds - the car is stopped and paused. Check the WiFi, then press ENTER to drive.")
             continue
         if headless:
             continue

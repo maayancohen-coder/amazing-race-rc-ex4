@@ -56,7 +56,7 @@ class _Pen:
     def t(self):
         return max(1, self.p(1.2))
 
-    def text(self, text, x, y, size=0.45, color=GREEN, anchor="left", bold=False):
+    def text(self, text, x, y, size=0.45, color=GREEN, anchor="left", bold=False, outline=True):
         scale = size * self.s
         thick = max(1, self.p(1.6 if bold else 1.0))
         (tw, th), _ = cv2.getTextSize(text, FONT, scale, thick)
@@ -64,7 +64,8 @@ class _Pen:
             x -= tw // 2
         elif anchor == "right":
             x -= tw
-        cv2.putText(self.img, text, (int(x), int(y)), FONT, scale, BLACK, thick + 2, AA)
+        if outline:   # a thick black copy; long strings drift from it, so backed text skips it
+            cv2.putText(self.img, text, (int(x), int(y)), FONT, scale, BLACK, thick + 2, AA)
         cv2.putText(self.img, text, (int(x), int(y)), FONT, scale, color, thick, AA)
         return tw, th
 
@@ -295,8 +296,12 @@ def _master(pen, t, state, frame_count):
         pen.shade(x0, y0, x1, y0 + pen.p(20), 0.6)
         pen.box(x0, y0, x1, y0 + pen.p(20), color)
         pen.text(level, x0 + pen.p(8), y0 + pen.p(15), 0.42, color, bold=True)
+    # one cause per line on its own dark backing, so it stays readable on a bright mat
     for i, line in enumerate(lines[:3]):
-        pen.text(line, x1, y0 + pen.p(34 + 13 * i), 0.33, color, anchor="right")
+        y = y0 + pen.p(68 + 15 * i)        # below the steering scale
+        (tw, th), _ = cv2.getTextSize(line, FONT, 0.36 * pen.s, max(1, pen.p(1)))
+        pen.shade(x1 - tw - pen.p(4), y - th - pen.p(4), x1 + pen.p(2), y + pen.p(4), 0.65)
+        pen.text(line, x1, y, 0.36, color, anchor="right", outline=False)
 
 
 def _data_block(pen, t):
