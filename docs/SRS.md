@@ -214,6 +214,13 @@ The system includes:
 - **FR-68:** Each violation shall be counted once when it starts, logged with its time, frame and details, and written to `violations.csv` and to the `violation` column of `telemetry.csv` when the race is recorded.
 - **FR-69:** The dashboard shall show the number of violations of each type during the race, highlighting the ones happening right now, and the race summary shall list them all.
 
+### 3.17 Simulator / Real Car Switch
+- **FR-70:** The operator shall choose the vehicle – Simulator or Real car – with one option (`--vehicle sim|real`) or one control in the app; the detection, control, overlay, recording and telemetry code shall be the same for both.
+- **FR-71:** Each vehicle shall have its own default profile (speed limits, give-up time, delay compensation) in a configuration file; the real car's profile shall use safe defaults.
+- **FR-72:** Before driving the real car, the system shall run a preflight checklist (video arriving, video frame rate, camera delay measured) and refuse to start if a critical check fails.
+- **FR-73:** The real car shall start paused and move only after an explicit Start by the operator; the vehicle cannot be switched during a race.
+- **FR-74:** The current vehicle shall always be visible on screen, and every recording shall store it (`mode` in `telemetry.csv`, `summary.json` and `race.json`).
+
 ## 4. Non-Functional Requirements
 
 ### 4.1 Performance

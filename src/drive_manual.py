@@ -31,11 +31,13 @@ from src.overlay import draw_overlay
 from src.recorder import RaceRecorder
 
 
-def add_link_args(parser):
+def add_link_args(parser, record: bool = True, max_speed: float = None):
+    """The car's connection and calibration options. `parser` may also be an argument group."""
     parser.add_argument("--ip", default=CarLinkConfig.ip)
     parser.add_argument("--port", type=int, default=CarLinkConfig.control_port)
     parser.add_argument("--rtsp", default=CarLinkConfig.rtsp_url)
-    parser.add_argument("--max-speed", type=float, default=CarLinkConfig.max_speed, help="safety limit on |Speed| [%%]")
+    parser.add_argument("--max-speed", type=float,
+                        default=CarLinkConfig.max_speed if max_speed is None else max_speed, help="safety limit on |Speed| [%%]")
     parser.add_argument("--steer-invert", action="store_true", help="use if Wheel > 50 turns the car left")
     parser.add_argument("--throttle-invert", action="store_true", help="use if positive Speed drives backward")
     parser.add_argument("--throttle-max", type=lambda v: int(v, 0), default=CarLinkConfig.throttle_forward_max,
@@ -54,7 +56,8 @@ def add_link_args(parser):
                         help="video transport (udp = less delay)")
     parser.add_argument("--decoder-threads", type=int, default=CarLinkConfig.decoder_threads,
                         help="video decoder threads: 1 = least delay (default), 0 = all CPU cores")
-    parser.add_argument("--record", action="store_true", help="save the drive in results/")
+    if record:
+        parser.add_argument("--record", action="store_true", help="save the drive in results/")
 
 
 def link_config(args) -> CarLinkConfig:

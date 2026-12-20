@@ -1,0 +1,206 @@
+"""Autonomous driving - one program for the simulator and the real car (Issue #18).
+
+    python -m src.drive --vehicle sim                            # choose a track from the menu
+    python -m src.drive --vehicle sim --track wavy --style black --laps 3 --record
+    python -m src.drive --vehicle sim --track chicane --headless --laps 2
+    python -m src.drive --vehicle real                           # starts PAUSED - press ENTER to drive
+    python -m src.drive --vehicle real --record --top-speed 50 --corner-speed 32
+
+The detector, the controller, the overlay and the recording are the same for both vehicles; only the
+vehicle changes (src/vehicle.py). Defaults per vehicle are in config/profiles.json; options override them.
+(--mode stays the DRIVING mode: racing / center / road.)
+
+REAL mode safety: a preflight checklist runs first (video arriving, video rate, delay measured) and the
+car does not move until you press ENTER. The mode is always shown on screen: [SIM] or [REAL].
+
+Keys (click the video window first):
+    ENTER        start / continue driving
+    SPACE        pause = emergency stop (ENTER to continue)
+    Up / Down    faster / slower: top speed +-5 %, corner speed in proportion
+    R            back to the start (simulator)
+    Q / ESC      quit (the car is stopped first)
+
+The old commands still work: python -m src.drive_sim ... = --vehicle sim, python -m src.drive_real ... = --vehicle real.
+"""
+
+import argparse
+import sys
+
+import cv2
+import numpy as np
+
+from sim.track import STYLES, Track
+from sim.ui_keys import ENTER, ESC, is_arrow, is_key
+from src.drive_manual import add_link_args, link_config
+from src.driving_options import add_driving_args, controller_config, make_memory
+from src.race import Race, load_profile
+from src.vehicle import MODES, PreflightError, RealCarVehicle, RealOptions, SimOptions, SimVehicle
+
+SIM_ONLY = ("track", "style", "obstacles", "laps", "seconds", "fps", "headless", "sound")
+
+
+def make_parser(mode: str) -> argparse.ArgumentParser:
+    """The options for one mode, with that mode's defaults from config/profiles.json."""
+    profile = load_profile(mode)
+    parser = argparse.ArgumentParser(description="Autonomous driving: simulator or real car")
+    parser.add_argument("--vehicle", choices=MODES, default=mode,
+                        help="sim = simulator (default), real = the real car over WiFi")
+    parser.add_argument("--record", action="store_true", help="save the race in results/")
+    parser.add_argument("--latency", type=float, default=None,
+                        help="video delay [ms]. sim: simulated camera delay (default 0); "
+                             "real: override the measured delay (default results/latency.json)")
+    comp = parser.add_mutually_exclusive_group()
+    comp.add_argument("--compensate", dest="compensate", action="store_true", default=None,
+                      help="compensate for the video delay (default: on in sim, off on the real car)")
+    comp.add_argument("--no-compensation", dest="compensate", action="store_false",
+                      help="do not compensate for the video delay")
+    add_driving_args(parser, top_speed=profile["top_speed"], corner_speed=profile["corner_speed"],
+                     give_up=profile["give_up"])
+
+    sim = parser.add_argument_group("simulator only")
+    sim.add_argument("--track", choices=Track.available(), help="track name; without it a menu opens")
+    sim.add_argument("--style", default=None, choices=sorted(STYLES), help="track colors (default white)")
+    sim.add_argument("--obstacles", action="store_true", default=None)
+    sim.add_argument("--laps", type=int, default=None, help="stop after this many laps (0 = never)")
+    sim.add_argument("--seconds", type=float, default=None, help="stop after this much simulated time")
+    sim.add_argument("--fps", type=float, default=None, help="simulation frame rate (default 30)")
+    sim.add_argument("--headless", action="store_true", default=None, help="no window (needs --track)")
+    sim.add_argument("--sound", action="store_true", default=None, help="beep when a violation happens")
+
+    real = parser.add_argument_group("real car only")
+    add_link_args(real, record=False, max_speed=profile["max_speed"])
+    real.add_argument("--speed-scale", type=float, default=None,
+                      help="car speed at Speed 100%% [m/s] (turns the delay into a distance)")
+    return parser
+
+
+def parse_args(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    first = argparse.ArgumentParser(add_help=False)
+    first.add_argument("--vehicle", choices=MODES, default="sim")
+    known, _ = first.parse_known_args(argv)
+    parser = make_parser(known.vehicle)
+    args = parser.parse_args(argv)
+    if args.vehicle == "real":
+        wrong = [f"--{name}" for name in SIM_ONLY if getattr(args, name) not in (None, False)]
+        if wrong:
+            parser.error(f"{', '.join(wrong)}: simulator only (you chose --vehicle real)")
+    profile = load_profile(args.vehicle)
+    if args.compensate is None:
+        args.compensate = bool(profile.get("compensate", args.vehicle == "sim"))
+    args.starts_armed = profile["starts_armed"]
+    args.results_prefix = profile["results_prefix"]
+    if args.vehicle == "sim":
+        args.style = args.style or "white"
+        args.obstacles = bool(args.obstacles)
+        args.laps, args.seconds, args.fps = args.laps or 0, args.seconds or 0.0, args.fps or 30.0
+        args.headless, args.sound = bool(args.headless), bool(args.sound)
+        if args.headless and args.track is None:
+            parser.error("--headless needs --track")
+    return args
+
+
+def build_vehicle(args):
+    """The vehicle for args.vehicle. The real car connects here (raises ConnectionError without it)."""
+    if args.vehicle == "sim":
+        return SimVehicle(SimOptions(track=args.track, style=args.style, obstacles=args.obstacles, fps=args.fps,
+                                     latency_ms=args.latency or 0.0, compensate=args.compensate,
+                                     laps=args.laps, seconds=args.seconds, sound=args.sound))
+    return RealCarVehicle(RealOptions(link=link_config(args), latency_ms=args.latency, compensate=args.compensate,
+                                      speed_scale=args.speed_scale))
+
+
+def build_race(args, vehicle, hud: str = "classic") -> Race:
+    default_map = args.track if args.vehicle == "sim" else "real_track"
+    race = Race(vehicle, controller_config(args), memory=make_memory(args, default_name=default_map),
+                max_speed=args.max_speed, record=args.record, results_prefix=_prefix(args), hud=hud)
+    if args.vehicle == "real" and args.speed_scale:
+        race.controller.cfg.speed_scale = args.speed_scale
+    return race
+
+
+def _prefix(args):
+    return f"{args.results_prefix}_{args.track}_{args.style}" if args.vehicle == "sim" else args.results_prefix
+
+
+def run_window(race: Race, headless: bool = False):
+    """Drive until the race ends or the operator quits. Returns normally; the caller closes the race."""
+    title = f"Amazing Race - {'SIMULATOR' if race.mode == 'sim' else 'REAL CAR'} (click here for the keys)"
+    dt_ms = 1000.0 / race.vehicle.nominal_fps
+    while not race.finished:
+        snapshot = race.step()
+        if snapshot is None:
+            print("No video for 2 seconds - the car is stopped. Check the WiFi connection.")
+            continue
+        if headless:
+            continue
+        view = snapshot.overlay
+        panel = race.vehicle.side_panel(race.fps, view.shape[0])
+        if panel is not None:
+            view = np.hstack([view, panel])
+        cv2.imshow(title, view)
+        # the simulator runs in real time; the real car is paced by its camera
+        wait = max(1, int(dt_ms - snapshot.telemetry["process_ms"])) if race.mode == "sim" else 1
+        key = cv2.waitKeyEx(wait)
+        if key == ESC or is_key(key, "q"):
+            break
+        if key in ENTER:
+            race.arm()
+        elif key == ord(" "):
+            if race.armed:
+                race.pause()
+            elif race.mode == "sim":
+                race.arm()           # in the simulator SPACE toggles, like before
+        elif is_arrow(key, "up") or is_arrow(key, "down"):
+            race.change_speed(5 if is_arrow(key, "up") else -5)
+            cfg = race.controller.cfg
+            print(f"Speed: top {cfg.max_speed:.0f}%  corner {cfg.corner_speed:.0f}%")
+        elif is_key(key, "r") and race.mode == "sim":
+            race.reset()
+    if not headless:
+        cv2.destroyAllWindows()
+
+
+def main(argv=None):
+    args = parse_args(argv)
+    if args.vehicle == "sim" and args.track is None:
+        from sim.menu import choose_track
+        choice = choose_track(args.style, args.obstacles)
+        if choice is None:
+            return
+        args.track, args.style, args.obstacles = choice
+
+    print(f"Mode: {args.vehicle.upper()}")
+    if args.vehicle == "real":
+        print(f"Connecting to the car: video {args.rtsp}, commands {args.ip}:{args.port} ...")
+    try:
+        vehicle = build_vehicle(args)
+    except ConnectionError as error:
+        print(f"Cannot connect to the car: {error}\nIs the laptop connected to the car's WiFi?")
+        return 1
+    with vehicle:
+        try:
+            checks = vehicle.check_ready()
+        except PreflightError as error:
+            for check in error.checks:
+                print("  ", check)
+            print("Not ready - the car will not be driven.")
+            return 1
+        print("Preflight:")
+        for check in checks:
+            print("  ", check)
+        race = build_race(args, vehicle)
+        if not race.armed:
+            print("The car is PAUSED. Click the video window and press ENTER to start, SPACE to stop.")
+        try:
+            run_window(race, headless=args.vehicle == "sim" and args.headless)
+        finally:
+            race.close()     # always: stop the car and close the files (otherwise the videos cannot be played)
+        for line in vehicle.summary_lines():
+            print(line)
+    print("Stopped. Bye.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
