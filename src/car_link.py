@@ -52,7 +52,9 @@ class CarLinkConfig:
     steer_range: int = 0x40
     # The two sides may differ (on our car the wheels turn LESS to the left). Set the byte change at
     # which the wheels stop turning further on each side (find it with drive_manual); None = steer_range.
-    steer_left_range: int = None
+    # MEASURED 2026-12-20 (docs/turns.md): turning circle to the LEFT 6.2 car lengths at 0x40, 5.1 at 0x60,
+    # 4.5 at 0x7F; to the RIGHT 2.85 at 0x40. So the left side uses the whole byte range.
+    steer_left_range: int = 0x7F
     steer_right_range: int = None
     steer_invert: bool = False        # set True if Wheel > 50 turns the car LEFT
 

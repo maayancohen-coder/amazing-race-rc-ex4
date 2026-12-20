@@ -19,7 +19,7 @@ def test_checksum_is_xor_of_bytes_9_10_11():
 def test_wheel_and_speed_mapping():
     cfg = CarLinkConfig(max_speed=100)
     assert to_bytes(50, 0, cfg) == (0x80, 0x80)
-    assert to_bytes(100, 0, cfg)[0] == 0xC0 and to_bytes(0, 0, cfg)[0] == 0x40
+    assert to_bytes(100, 0, cfg)[0] == 0xC0 and to_bytes(0, 0, cfg)[0] == 0x80 - 0x7F   # left: whole range (measured)
     assert to_bytes(50, 100, cfg)[1] == 0x80 + cfg.throttle_forward_max
     assert to_bytes(50, -100, cfg)[1] == 0x80 - cfg.throttle_reverse_max
     small = to_bytes(50, 1, cfg)[1]
@@ -90,3 +90,16 @@ def test_left_and_right_steering_ranges_can_differ():
     assert to_bytes(100, 0, cfg)[0] == 0x80 + 0x30
     assert to_bytes(50, 0, cfg)[0] == 0x80
     assert to_bytes(25, 0, cfg)[0] == 0x80 - 0x28
+
+
+def test_command_line_defaults_reach_the_car():
+    # drive_real and drive_manual build the link from these options: the measured left range must reach the car
+    import argparse
+    from src.drive_manual import add_link_args, link_config
+    parser = argparse.ArgumentParser()
+    add_link_args(parser)
+    cfg = link_config(parser.parse_args([]))
+    assert cfg.steer_left_range == 0x7F
+    assert cfg.steer_right_range == CarLinkConfig.steer_right_range
+    assert to_bytes(0, 0, cfg)[0] == 0x80 - 0x7F
+    assert link_config(parser.parse_args(["--steer-left", "0x60"])).steer_left_range == 0x60

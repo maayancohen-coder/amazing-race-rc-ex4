@@ -53,13 +53,14 @@ class SimConfig:
 def real_car_config() -> SimConfig:
     """A simulator car with the real car's handicaps (measured on the mat, 14.12):
     - video 188 ms late (results/latency.json)
-    - it cannot turn much sharper than the mat's tightest curves (full lock ~1/3 of the time)
-    - it turns less to the left than to the right
+    - turning circle 2.85 car lengths to the right, 4.5 to the left at full byte range (measured, docs/turns.md)
     Used to develop the driver for the real car in the simulator (benchmark / drive_sim --real-car)."""
     cfg = SimConfig()
     cfg.camera.delay = 0.188
-    cfg.car.max_steer = 12.0          # tightest circle ~28 cm radius to the right, ~35 cm to the left: the serpentine's
-                                      # curves (28 cm) need full lock - left ones need the whole width, like the real car
-    cfg.car.steer_left = 0.8
+    # MEASURED 2026-12-20 (docs/turns.md, throttle 16 %, filmed from above): turning circle (car centre)
+    # 2.85 car lengths to the RIGHT (byte 0x40), 4.5 car lengths to the LEFT (byte 0x7F, the car_link default).
+    # With wheelbase ~0.62 car length: right ~24 deg, left ~0.63 of it (2.85 / 4.5).
+    cfg.car.max_steer = 24.0
+    cfg.car.steer_left = 0.63
     cfg.car.steer_right = 1.0
     return cfg

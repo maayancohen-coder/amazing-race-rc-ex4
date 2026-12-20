@@ -88,6 +88,9 @@ def find_events(rows):
 def summarize(rows, events):
     if not rows:
         return {"frames": 0}
+    if "state" not in rows[0]:                 # a manual drive (drive_manual): only the bytes sent to the car
+        times = [_f(r, "time") for r in rows]
+        return {"frames": len(rows), "duration_s": round(times[-1] - times[0], 2), "manual": True}
     n = len(rows)
     times = [_f(r, "time") for r in rows]
     count = lambda kind: sum(1 for e in events if e["event"] == kind)

@@ -1,0 +1,16 @@
+{
+  "frames": 5638,
+  "duration_s": 234.03,
+  "fps": 24.1,
+  "mean_speed": 0.0,
+  "line_lost": 0,
+  "lost_percent": 0.0,
+  "longest_loss_s": 0.0,
+  "wheel_full_lock": 0,
+  "stops": 0,
+  "violations": 0,
+  "low_confidence_percent": 0.0,
+  "states": {
+    "": 0
+  }
+}
