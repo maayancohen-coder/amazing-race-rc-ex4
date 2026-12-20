@@ -86,6 +86,16 @@ Available tracks: `oval`, `wavy`, `chicane`, `serpentine` (U-turns, like the cla
 **Your own track:** draw it with the mouse in the track editor, or write a JSON file –
 see [How to add a track](docs/how-to-add-a-track.md).
 
+## Quick Start – Web App (phone)
+
+```bash
+python -m web            # prints a link + QR code: open it on a phone on the same WiFi
+```
+
+Choose Simulator or Real car, the track and the driving mode, and tap **START**. Live video with the HUD,
+telemetry and graphs, a big **EMERGENCY STOP**, and every recorded race with a frame-by-frame debrief.
+Races can also be copied to Firebase (optional). Details: [Web app guide](docs/web-app.md).
+
 ## Quick Start – Lane Detection and Autonomous Driving
 
 ```bash
@@ -136,6 +146,8 @@ slows down in curves, and applies the fail-safe when the lane is lost.
 | `src/`     | Lane detection, controller, overlay, recording        |
 | `sim/`     | Simulator, tracks and telemetry display               |
 | `results/` | Sample CSV logs and overlay videos                    |
+| `web/`     | Web app for the phone (`python -m web`)               |
+| `config/`  | Profiles per vehicle, web app settings                |
 | `tests/`   | Automated tests                                       |
 
 ## Team

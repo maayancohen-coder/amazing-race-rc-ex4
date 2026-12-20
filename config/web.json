@@ -1,0 +1,15 @@
+{
+  "_comment": "Web app settings (python -m web). The Firebase key file itself is NOT here: see docs/web-app.md.",
+  "port": 8000,
+  "deadman_s": 0.35,
+  "ping_ms": 100,
+  "telemetry_hz": 15,
+  "stream_fps": 20,
+  "jpeg_quality": 70,
+  "key_bytes": 16,
+  "_safety": "deadman_s: the real car pauses when the phone that pressed DRIVE has not pinged this long (Issue #17: < 0.5 s). ping_ms: how often the page pings.",
+  "cloud": {
+    "collection": "races",
+    "auto_sync": true
+  }
+}
