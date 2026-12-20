@@ -41,3 +41,23 @@ on the inside of the curve, and then the search sped the car up (search 30 % > c
 
 Simulator check: 18 runs (pink, pink_mat x oval, chicane, wavy x 3): 16/18 with the changes, 16/18
 before them. The simulator camera is not the real one - the real test is on the mat.
+
+## Real run 2026-12-20 (results/real_20261220_171941)
+
+`python -m src.analyze_run` (compared with 2026-12-14): line lost 15/min (was 24/min), full lock 13/min
+(was 30/min), lost 24 % of the time (was 27 %).
+
+The worst moment (frames 505-516): a LEFT U-turn, line on the left, wheel full left. Then three frames found
+the line only from "boundaries" far on the RIGHT (the edge of the mat, pink -> floor), the last one with
+confidence 0.70, and then nothing. The search went RIGHT, into the empty middle of the mat, and stopped.
+
+Fix: the search direction comes from the last **trusted** frame (confidence >= 0.6, and a boundaries-only
+frame is trusted only if it does not jump away from the last trusted line). Replaying the run's telemetry
+through the new controller changes only this event: the search now goes left
+(test: `test_wrong_boundary_frames_before_a_loss_do_not_flip_the_search`).
+`distrust_boundary_jumps` (hold such jumps while driving, too) is OFF: no clear result in the simulator.
+
+The telemetry now also has `far`, `far_distance`, `n_dashes`, `target`, so a run can be replayed exactly.
+
+Note on the simulator benchmark: the same code gives 11-16 of 18 runs from run to run (camera noise is not
+seeded), so differences of 2-3 runs between versions are noise.

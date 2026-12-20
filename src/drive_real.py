@@ -48,7 +48,7 @@ REAL_CORNER_SPEED = 26.0
 REAL_GIVE_UP = 4.0         # [s] searching longer than this = the car left the mat: stop (ENTER to drive on)
 
 TELEMETRY =["wheel", "speed", "state", "track_type", "source", "confidence", "offset", "lookahead",
-             "heading", "visible_m", "horizon_s", "process_ms", "frame_age_ms", "delay_ms", "steer_byte", "throttle_byte"]
+             "heading", "far", "far_distance", "n_dashes", "target", "visible_m", "horizon_s", "process_ms", "frame_age_ms", "delay_ms", "steer_byte", "throttle_byte"]
 
 
 def main():
@@ -130,7 +130,8 @@ def main():
                     recorder.write(received - t0, total_frames, frame, overlay, cmd.wheel, speed, {
                         "wheel": cmd.wheel, "speed": speed, "state": cmd.state, "track_type": lane.track_type,
                         "source": lane.source, "confidence": lane.confidence, "offset": lane.offset,
-                        "lookahead": lane.lookahead, "heading": lane.heading, "visible_m": cmd.visible_m,
+                        "lookahead": lane.lookahead, "heading": lane.heading, "far": lane.far, "far_distance": lane.far_distance,
+                        "n_dashes": len(lane.dashes), "target": cmd.target, "visible_m": cmd.visible_m,
                         "horizon_s": cmd.horizon_s, "process_ms": process_ms, "frame_age_ms": age_ms, "delay_ms": delay_ms, "steer_byte": steering_byte, "throttle_byte": throttle_byte})
                     total_frames += 1
 

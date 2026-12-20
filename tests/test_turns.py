@@ -70,3 +70,17 @@ def test_analyze_run_finds_losses_and_full_lock(tmp_path):
     assert lost["frame"] == "20" and "right" in lost["detail"]
     assert json.loads((tmp_path / "summary.json").read_text())["line_lost"] == 1
     assert (tmp_path / "events.csv").exists()
+
+
+def test_wrong_boundary_frames_before_a_loss_do_not_flip_the_search():
+    # results/real_20261220_171941 frames 505-516: a LEFT curve (line on the left, wheel full left), then the edge
+    # of the mat is read as a boundary far on the RIGHT (confidence 0.21, 0.21, 0.70), then nothing.
+    # The car used to search to the RIGHT - off the track. It must keep searching to the LEFT.
+    ctl = Controller(ControllerConfig(max_speed=40, corner_speed=26))
+    for _ in range(30):
+        ctl.step(LaneResult(found=True, confidence=0.8, source="dashes", offset=-0.75, lookahead=-0.75,
+                            dashes=[(0, 0)] * 5), DT)
+    for conf, look in ((0.21, 0.95), (0.21, 1.13), (0.70, 1.17)):
+        ctl.step(LaneResult(found=True, confidence=conf, source="boundaries", offset=0.1, lookahead=look), DT)
+    cmds = [ctl.step(LaneResult(found=False), DT) for _ in range(30)]
+    assert all(c.wheel < 50 for c in cmds), [round(c.wheel) for c in cmds]

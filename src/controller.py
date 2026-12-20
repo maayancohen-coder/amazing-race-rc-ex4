@@ -87,6 +87,9 @@ class ControllerConfig:
     search_speed: float = 30.0       # speed while searching [%]
     search_turn: float = 0.6         # how hard to turn toward the last seen side (0..1)
     keep_going_frames: int = 3       # first frames without a line: just continue as before
+    distrust_boundary_jumps: bool = False   # also hold a sudden jump found only from the boundaries (see step)
+    trusted_confidence: float = 0.6  # a frame this confident is "trusted" ...
+    trusted_seconds: float = 0.6     # ... and decides the search direction if it is at most this old
     hold_turning: float = 9.0        # "hold" variant: lost while steering at least this much (0..1) -> keep the same
                                      # arc at corner speed. OFF by default (9 = never): in the simulator it did worse
                                      # than search (13/18 vs 15/18 runs), better only when the camera is blind
@@ -134,10 +137,15 @@ class Controller:
         self._held = 0               # frames in a row a jump was not trusted
         self._saturated = 0          # frames in a row at full lock with the line escaping
         self._visible = None         # smoothed visible distance [m]
+        self._trusted_wheel = 50.0   # wheel in the last frame the line was seen with HIGH confidence
+        self._trusted_side = 0.0     # ... and where the line was then
+        self._trusted_time = 1e9     # seconds since that frame
+        self._trusted_look = 0.0     # lookahead in that frame
 
     # ------------------------------------------------------------------ main
     def step(self, lane: LaneResult, dt: float) -> Command:
         cfg = self.cfg
+        self._trusted_time += dt
         if self.emergency_stop:
             self._speed = 0.0
             self._last = Command(50.0, 0.0, "e-stop")
@@ -152,7 +160,11 @@ class Controller:
             return self._lost(dt)
 
         short_view = lane.source == "dashes" and len(lane.dashes) < cfg.min_view_dashes
-        if (short_view and self._last.state == "drive" and self._prev_look is not None
+        # the line found only from the boundaries is not trusted when it jumps either: on the real mat the edge of
+        # the mat (pink -> floor) was taken for a boundary, the line "jumped" from -0.4 to +1.0 and the car
+        # turned full right in a LEFT curve (results/real_20261220_171941, frames 459 and 511)
+        suspicious = short_view or (lane.source == "boundaries" and cfg.distrust_boundary_jumps)
+        if (suspicious and self._last.state == "drive" and self._prev_look is not None
                 and abs(lane.lookahead - self._prev_look) > cfg.max_jump and self._held < 6):
             # the line suddenly jumped to another place and only one or two dashes support it:
             # most likely a wrong dash (the far boundary in a U-turn). Keep turning as before
@@ -163,6 +175,13 @@ class Controller:
             self._speed = self._last.speed
             return self._last
         self._prev_look, self._held = lane.lookahead, 0
+        # trusted frame: confident, and if found only from the boundaries, not a jump away from the last trusted
+        # line (on the mat the edge of the mat was read as a boundary with confidence 0.7 - frame 512 above)
+        if lane.confidence >= cfg.trusted_confidence and (
+                lane.source == "dashes" or self._trusted_time > cfg.trusted_seconds
+                or abs(lane.lookahead - self._trusted_look) <= cfg.max_jump):
+            self._trusted_time = 0.0                 # (the wheel itself is stored below, after it is computed)
+            self._trusted_look = lane.lookahead
 
         self.lost_frames, self.lost_time = 0, 0.0
         if abs(lane.lookahead) > 0.05:
@@ -208,6 +227,8 @@ class Controller:
         else:
             self._speed = min(limit, self._speed + cfg.accel_per_second * dt)
         self._last = Command(wheel, float(np.clip(self._speed, 0, 100)), "drive", target, limit, visible, horizon)
+        if self._trusted_time == 0.0:
+            self._trusted_wheel, self._trusted_side = wheel, self._last_side
         return self._last
 
     # ----------------------------------------------------------------- speed
@@ -288,6 +309,13 @@ class Controller:
         self._prev_error = None
         if self.lost_frames <= cfg.keep_going_frames:
             self._wheel_at_loss = self._last.wheel
+            if self._trusted_time <= cfg.trusted_seconds and abs(self._trusted_wheel - self._last.wheel) > 50.0:
+                # the last frames before the loss were weak and turned the wheel to the OTHER side than the last
+                # confident frame: they were probably wrong. Search from the last confident frame.
+                self._wheel_at_loss = self._trusted_wheel
+                self._last_side = self._trusted_side
+                self._last = Command(self._trusted_wheel, self._last.speed, self._last.state, self._last.target,
+                                     self._last.speed_limit)
             return self._last
         if cfg.lost_strategy == "reverse":
             stopped_for = self.lost_time - cfg.stop_after_seconds
