@@ -46,9 +46,9 @@ def add_link_args(parser):
     hexint = lambda v: int(v, 0)
     parser.add_argument("--steer-center", type=hexint, default=CarLinkConfig.steer_center,
                         help="steering byte for straight (default 0x80); change it if Wheel 50 does not drive straight")
-    parser.add_argument("--steer-left", type=hexint, default=None,
-                        help="byte change for full LEFT lock (default: --steer-range)")
-    parser.add_argument("--steer-right", type=hexint, default=None,
+    parser.add_argument("--steer-left", type=hexint, default=CarLinkConfig.steer_left_range,
+                        help="byte change for full LEFT lock (default 0x7F: measured, docs/turns.md)")
+    parser.add_argument("--steer-right", type=hexint, default=CarLinkConfig.steer_right_range,
                         help="byte change for full RIGHT lock (default: --steer-range)")
     parser.add_argument("--transport", default=CarLinkConfig.transport, choices=["udp", "tcp"],
                         help="video transport (udp = less delay)")
