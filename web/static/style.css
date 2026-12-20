@@ -99,7 +99,7 @@ canvas { width: 100%; display: block; }
 .race { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; align-items: center; width: 100%; text-align: left;
   margin-bottom: 8px; padding: 12px; }
 .race .m { font-family: var(--mono); font-weight: 700; font-size: 12px; padding: 2px 6px; border-radius: 4px; color: #000; }
-.race .m.sim { background: var(--green); } .race .m.real { background: var(--red); } .race .m.video { background: var(--dim); }
+.race .m.sim { background: var(--green); } .race .m.real { background: var(--red); } .race .m.video { background: var(--dim); } .race .m.manual { background: var(--amber); }
 .race .name { font-weight: 600; } .race .meta { grid-column: 2 / 4; color: var(--dim); font-size: 13px; font-family: var(--mono); }
 .race .cloud { color: var(--cyan); font-size: 12px; }
 input[type=range] { width: 100%; accent-color: var(--green); margin: 4px 0 12px; }

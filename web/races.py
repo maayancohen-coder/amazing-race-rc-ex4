@@ -48,8 +48,9 @@ def _started(path: Path, info: dict):
 
 def describe(path: Path) -> dict:
     info, summary = _read_json(path / "race.json"), _read_json(path / "summary.json")
-    mode = info.get("mode") or summary.get("mode") or ("real" if path.name.startswith("real") else
-                                                      "sim" if path.name.startswith("sim") else "video")
+    prefix = path.name.split("_")[0]
+    mode = (info.get("mode") or summary.get("mode")
+            or ("manual" if summary.get("manual") else prefix if prefix in ("real", "sim", "manual") else "video"))
     return {"id": path.name, "mode": mode, "started": _started(path, info),
             "track": info.get("track", ""), "style": info.get("style", ""),
             "driving_mode": info.get("driving_mode", ""), "summary": summary,
