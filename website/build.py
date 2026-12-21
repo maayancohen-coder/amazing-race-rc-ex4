@@ -1,5 +1,8 @@
 """Build the public project site (GitHub Pages): README, SRS and docs, and every recorded race.
 
+Races: data/*.json for website/app.js (sortable list, real-car trend, interactive debrief with zoom /
+events / notes, compare 2-4 drives, notes export/import). Notes stay in the visitor's browser.
+
     pip install markdown
     python -m website.build           # -> _site/index.html   (open it in a browser)
 
@@ -15,8 +18,10 @@ from pathlib import Path
 
 import markdown
 
-ROOT = Path(__file__).resolve().parent.parent
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
+from src import analyze_run  # noqa: E402
 from web import races  # noqa: E402
 
 OUT = ROOT / "_site"
@@ -26,8 +31,9 @@ DOCS = [("README.md", "overview", "Overview"), ("docs/SRS.md", "srs", "SRS"),
         ("docs/latency.md", "latency", "Latency"), ("docs/turns.md", "turns", "Turns"),
         ("docs/simulation-review.md", "simulation", "Simulator review"),
         ("docs/how-to-add-a-track.md", "tracks", "Add a track")]
-MAX_POINTS = 600          # graph points per race page
-MAX_EVENTS = 300
+MAX_POINTS = 3000         # telemetry points per race in the site data
+NUM_COLUMNS = ["time", "wheel", "speed", "offset", "confidence", "delay_ms", "process_ms", "visible_m", "lap",
+               "steer_byte", "throttle_byte"]
 
 CSS = """
 :root{--bg:#0b100d;--card:#121a15;--line:#23322a;--fg:#dfe9e2;--dim:#8fa197;--green:#5aff78;--amber:#ffbe00;--red:#ff4b4b;--cyan:#00dcff;--pink:#ff4bd8}
@@ -55,8 +61,8 @@ navigator.clipboard.writeText(b.previousElementSibling.textContent);b.textConten
 
 def page(title, body, active, depth=0):
     up = "../" * depth
-    nav = [("index.html", "home", "Home"), ("races.html", "races", "Races"), ("docs/index.html", "docs", "Docs"),
-           ("run.html", "run", "Run it")]
+    nav = [("index.html", "home", "Home"), ("races.html", "races", "Races"), ("compare.html", "compare", "Compare"),
+           ("notes.html", "notes", "Notes"), ("docs/index.html", "docs", "Docs"), ("run.html", "run", "Run it")]
     links = "".join(f'<a href="{up}{href}" class="{"on" if key == active else ""}">{name}</a>' for href, key, name in nav)
     return (f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" '
             f'content="width=device-width,initial-scale=1"><title>{html.escape(title)} – Amazing Race</title>'
@@ -73,76 +79,69 @@ def md(path: Path, depth: int) -> str:
     return markdown.markdown(text, extensions=["tables", "fenced_code", "toc", "sane_lists"])
 
 
-def tiles(pairs):
-    return '<div class="tiles">' + "".join(
-        f'<div class="tile"><div class="k">{html.escape(str(k))}</div><div class="v">{html.escape(str(v))}</div></div>'
-        for k, v in pairs) + "</div>"
+def _num(v):
+    try:
+        return round(float(v), 3)
+    except (TypeError, ValueError):
+        return None
 
 
-def graph(tel) -> str:
-    """Wheel and speed (0..100 %) and line offset (-1..1 drawn as 0..100) over time, as inline SVG."""
-    t = tel.get("time") or []
-    if len(t) < 2:
-        return '<p class="card">No telemetry graph for this race.</p>'
-    step = max(1, len(t) // MAX_POINTS)
-    idx = range(0, len(t), step)
-    t0, t1 = t[0] or 0, max(t[-1] or 1, (t[0] or 0) + 1e-3)
-    w, h = 1000, 260
-    x = lambda v: 40 + (v - t0) / (t1 - t0) * (w - 50)
-    y = lambda v: h - 20 - v / 100 * (h - 40)
-    out = [f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="telemetry graph">']
-    for v in (0, 50, 100):
-        out.append(f'<line x1="40" x2="{w - 10}" y1="{y(v):.1f}" y2="{y(v):.1f}" stroke="#23322a"/>'
-                   f'<text x="4" y="{y(v) + 4:.1f}" fill="#8fa197" font-size="12">{v}</text>')
-    out.append(f'<text x="{w - 10}" y="{h - 4}" fill="#8fa197" font-size="12" text-anchor="end">{t1:.0f} s</text>')
-    for key, color, conv in (("speed", "#00dcff", lambda v: v), ("wheel", "#5aff78", lambda v: v),
-                             ("offset", "#ff4bd8", lambda v: 50 + v * 50)):
-        vals = tel.get(key)
-        if not vals:
-            continue
-        pts = [f"{x(t[i]):.1f},{y(max(0, min(100, conv(vals[i])))):.1f}" for i in idx
-               if isinstance(vals[i], (int, float)) and isinstance(t[i], (int, float))]
-        if pts:
-            out.append(f'<polyline fill="none" stroke="{color}" stroke-width="1.5" points="{" ".join(pts)}"/>')
-    out.append("</svg>")
-    return ("".join(out) + '<p class="legend"><span style="color:#5aff78">■ wheel %</span>'
-            '<span style="color:#00dcff">■ speed %</span><span style="color:#ff4bd8">■ line offset (−1..1)</span></p>')
+def race_data(path: Path) -> dict:
+    """Telemetry (thinned to MAX_POINTS), events and summary of one race; missing summaries are computed."""
+    rows = analyze_run.load(path) if (path / "telemetry.csv").exists() else []
+    events = races.load_events(path)
+    computed = analyze_run.find_events(rows) if rows else []
+    if not events:
+        events = computed
+    summary = races._read_json(path / "summary.json") or (analyze_run.summarize(rows, computed) if rows else {})
+    step = max(1, len(rows) // MAX_POINTS)
+    thin = rows[::step]
+    tel = {c: [_num(r.get(c)) for r in thin] for c in NUM_COLUMNS if rows and c in rows[0]}
+    if rows and "state" in rows[0]:
+        tel["state"] = [r.get("state", "") for r in thin]
+    ev = [{"t": _num(e.get("time")), "event": e.get("event", ""), "detail": e.get("detail", "")} for e in events]
+    return {"telemetry": tel, "events": ev, "summary": summary, "info": races._read_json(path / "race.json")}
 
 
-def race_name(r):
-    return f"{r['track']} · {r['style']}" if r.get("track") else r["id"]
+def insights(r: dict, d: dict) -> list:
+    """Short plain-language findings for one race (rules of thumb, checked against the SRS targets)."""
+    s, out = d["summary"], []
+    if s.get("manual"):
+        return ["Manual drive: only the bytes sent to the car were recorded (no detection data)."]
+    if s.get("lost_percent") is not None:
+        lvl = "bad" if s["lost_percent"] > 15 else "warn" if s["lost_percent"] > 5 else "good"
+        out.append((lvl, f"Line lost {s['lost_percent']}% of the time ({s.get('line_lost', 0)} times, longest "
+                         f"{s.get('longest_loss_s', 0)} s)."))
+    if s.get("mean_delay_ms"):
+        lvl = "bad" if s["mean_delay_ms"] > 150 else "good"
+        out.append((lvl, f"Mean video delay {s['mean_delay_ms']:.0f} ms (target < 150 ms)."))
+    if s.get("low_confidence_percent") is not None and s["low_confidence_percent"] > 20:
+        out.append(("warn", f"Low detection confidence {s['low_confidence_percent']}% of the time."))
+    if s.get("wheel_full_lock"):
+        out.append(("warn", f"Wheel at full lock {s['wheel_full_lock']} times: the car may be steering too late "
+                            "or the steering range is too small (Issue #6)."))
+    if s.get("fps") and s["fps"] < 20:
+        out.append(("warn", f"Only {s['fps']} FPS."))
+    if s.get("violations"):
+        out.append(("bad", f"{s['violations']} violations."))
+    return [{"level": l, "text": t} for l, t in out]
 
 
 def build_races():
-    all_races = races.list_races()
-    rows = []
-    for r in all_races:
-        s = r.get("summary") or {}
-        rows.append(f'<tr><td><span class="tag {r["mode"]}">{r["mode"].upper()}</span></td>'
-                    f'<td><a href="races/{r["id"]}.html">{html.escape(race_name(r))}</a></td>'
-                    f'<td>{html.escape(str(r.get("started", ""))[:16].replace("T", " "))}</td>'
-                    f'<td>{s.get("duration_s", "–")}</td><td>{s.get("laps", "–")}</td>'
-                    f'<td>{s.get("violations", "–")}</td><td>{s.get("lost_percent", "–")}</td></tr>')
-        d = races.details(r["id"])
-        events = d.get("events") or []
-        ev = "".join(f'<tr><td>{html.escape(str(e.get("time", "")))}</td><td>{html.escape(str(e.get("event", "")))}</td>'
-                     f'<td>{html.escape(str(e.get("detail", "")))}</td></tr>' for e in events[:MAX_EVENTS])
-        body = (f'<p><a href="../races.html">‹ all races</a></p><h1><span class="tag {r["mode"]}">{r["mode"].upper()}</span> '
-                f'{html.escape(race_name(r))}</h1><p>{html.escape(r["id"])} · started {html.escape(str(r.get("started", "")))}</p>'
-                + tiles([(k.replace("_", " "), v) for k, v in s.items() if not isinstance(v, (dict, list))])
-                + "<h2>Telemetry</h2>" + graph(d.get("telemetry") or {})
-                + f"<h2>Events ({len(events)})</h2>"
-                + (f"<table><tr><th>time [s]</th><th>event</th><th>detail</th></tr>{ev}</table>" if ev else "<p>No events.</p>")
-                + (f"<p>Showing the first {MAX_EVENTS}.</p>" if len(events) > MAX_EVENTS else "")
-                + (f'<h2>Race settings</h2><pre><code>{html.escape(json.dumps(d["info"], indent=2))}</code></pre>' if d.get("info") else ""))
-        (OUT / "races" / f"{r['id']}.html").write_text(page(race_name(r), body, "races", 1), encoding="utf-8")
-    body = ("<h1>Recorded races</h1><p>Every race in <code>results/</code> of the repository: simulator, real car and "
-            "manual drives. Videos are not in git, so only telemetry and events are shown here. "
-            "The full debrief with video runs in the web app on the laptop.</p>"
-            "<table><tr><th>vehicle</th><th>race</th><th>started</th><th>duration [s]</th><th>laps</th>"
-            f"<th>violations</th><th>line lost %</th></tr>{''.join(rows)}</table>")
-    (OUT / "races.html").write_text(page("Races", body, "races"), encoding="utf-8")
-    return all_races
+    index = []
+    for r in races.list_races():
+        d = race_data(races.race_dir(r["id"]))
+        r = {k: r[k] for k in ("id", "mode", "started", "track", "style", "driving_mode")}
+        r["summary"] = {k: v for k, v in d["summary"].items() if not isinstance(v, (dict, list))}
+        r["insights"] = insights(r, d)
+        d.update(r)
+        (OUT / "data" / f"{r['id']}.json").write_text(json.dumps(d, separators=(",", ":")), encoding="utf-8")
+        index.append(r)
+    (OUT / "data" / "races.json").write_text(json.dumps(index, separators=(",", ":")), encoding="utf-8")
+    shell = '<div id="app"><p>Loading…</p></div><script src="app.js"></script>'
+    for name, title in (("races", "Races"), ("race", "Race debrief"), ("compare", "Compare"), ("notes", "Notes")):
+        (OUT / f"{name}.html").write_text(page(title, shell, "races" if name == "race" else name), encoding="utf-8")
+    return index
 
 
 def cmd(text):
@@ -170,9 +169,10 @@ def build():
     if OUT.exists():
         shutil.rmtree(OUT)
     (OUT / "docs").mkdir(parents=True)
-    (OUT / "races").mkdir()
     shutil.copytree(ROOT / "docs" / "images", OUT / "images")
-    (OUT / "style.css").write_text(CSS, encoding="utf-8")
+    (OUT / "data").mkdir()
+    (OUT / "style.css").write_text(CSS + (HERE / "site.css").read_text(encoding="utf-8"), encoding="utf-8")
+    shutil.copy(HERE / "app.js", OUT / "app.js")
     for src, slug, name in DOCS[1:]:
         if (ROOT / src).exists():
             (OUT / "docs" / f"{slug}.html").write_text(page(name, md(ROOT / src, 1), "docs", 1), encoding="utf-8")
@@ -183,7 +183,7 @@ def build():
     build_run()
     counts = {m: sum(r["mode"] == m for r in all_races) for m in ("sim", "real", "manual")}
     intro = ('<div class="card"><b>Start here:</b> <a href="run.html">Run it</a> (one command, then START) · '
-             f'<a href="races.html">{len(all_races)} recorded races</a> ({counts["real"]} real car, {counts["sim"]} simulator, '
+             f'<a href="races.html">{len(all_races)} recorded races</a> (debrief, trends) · <a href="compare.html">compare drives</a> · <a href="notes.html">my notes</a> ({counts["real"]} real car, {counts["sim"]} simulator, '
              f'{counts["manual"]} manual) · <a href="docs/srs.html">SRS</a> · <a href="{REPO}/issues?q=is%3Aissue">Issues</a></div>')
     (OUT / "index.html").write_text(page("Home", intro + md(ROOT / "README.md", 0), "home"), encoding="utf-8")
     (OUT / ".nojekyll").write_text("")
