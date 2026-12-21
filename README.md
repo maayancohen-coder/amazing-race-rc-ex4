@@ -142,11 +142,23 @@ from long ones (solid boundaries), chains the dashes from the bottom up into the
 fits a curve through them. The controller steers toward the middle line a bit ahead of the car,
 slows down in curves, and applies the fail-safe when the lane is lost.
 
+## Training, Benchmark and Results
+
+```bash
+python -m src.benchmark --laps 2                 # simulator: every track x every color
+python -m src.benchmark_video                    # real videos (data/fpv/, results/real_*/)
+python -m src.train controller                   # search better settings, checked on a validation set
+```
+
+- [Testing strategy](docs/testing-strategy.md) - four levels, from unit tests to the real car
+- [Training and benchmark](docs/training.md) - what is trained and how
+- [Results and conclusions](docs/results.md) - simulator: 3-8 laps per minute, no violations; real car: no full lap yet
+
 ## Project Structure
 
 | Folder     | Contents                                              |
 |------------|-------------------------------------------------------|
-| `docs/`    | SRS, simulation review, testing strategy              |
+| `docs/`    | SRS, simulation review, [testing strategy](docs/testing-strategy.md), [training](docs/training.md), [results](docs/results.md) |
 | `src/`     | Lane detection, controller, overlay, recording        |
 | `sim/`     | Simulator, tracks and telemetry display               |
 | `results/` | Sample CSV logs and overlay videos                    |

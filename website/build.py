@@ -31,7 +31,9 @@ DOCS = [("README.md", "overview", "Overview"), ("docs/SRS.md", "srs", "SRS"),
         ("docs/web-app.md", "web-app", "Web app"), ("docs/real-car-setup.md", "real-car", "Real car setup"),
         ("docs/latency.md", "latency", "Latency"), ("docs/turns.md", "turns", "Turns"),
         ("docs/simulation-review.md", "simulation", "Simulator review"),
-        ("docs/how-to-add-a-track.md", "tracks", "Add a track")]
+        ("docs/how-to-add-a-track.md", "tracks", "Add a track"),
+        ("docs/testing-strategy.md", "testing", "Testing strategy"), ("docs/training.md", "training", "Training"),
+        ("docs/results.md", "results", "Results")]
 MAX_POINTS = 3000         # telemetry points per race in the site data
 NUM_COLUMNS = ["time", "wheel", "speed", "offset", "confidence", "delay_ms", "process_ms", "visible_m", "lap",
                "steer_byte", "throttle_byte"]
