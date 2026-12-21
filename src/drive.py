@@ -57,7 +57,7 @@ def make_parser(mode: str) -> argparse.ArgumentParser:
     parser.add_argument("--hud", default="aviation", choices=["aviation", "classic"],
                         help="aviation = cockpit-style HUD (default), classic = the text panel (debugging)")
     add_driving_args(parser, top_speed=profile["top_speed"], corner_speed=profile["corner_speed"],
-                     give_up=profile["give_up"])
+                     give_up=profile["give_up"], mode=profile.get("mode"))
 
     sim = parser.add_argument_group("simulator only")
     sim.add_argument("--track", choices=Track.available(), help="track name; without it a menu opens")
@@ -89,6 +89,7 @@ def parse_args(argv=None):
         if wrong:
             parser.error(f"{', '.join(wrong)}: simulator only (you chose --vehicle real)")
     profile = load_profile(args.vehicle)
+    args.controller = profile.get("controller", {})
     if args.compensate is None:
         args.compensate = bool(profile.get("compensate", args.vehicle == "sim"))
     args.results_prefix = profile["results_prefix"]

@@ -126,3 +126,38 @@ def test_steady_boundaries_in_a_real_curve_are_followed():
     cmds = [ctl.step(LaneResult(found=True, confidence=0.8, source="boundaries", offset=0.1, lookahead=0.3 + 0.05 * i,
                                 far=0.3 + 0.05 * i), DT) for i in range(12)]
     assert cmds[-1].wheel > 60
+
+
+def committed_right_turn(ctl):
+    for _ in range(10):        # a confident right turn (the 2nd right U-turn, real run 2026-12-22 00:34)
+        ctl.step(LaneResult(found=True, confidence=0.82, source="dashes", offset=-0.1, lookahead=0.6, heading=0.7,
+                            far=0.0, far_distance=0.5, dashes=[(0, 0)] * 3), DT)
+
+
+def test_turn_commitment_ignores_a_weak_reading_the_other_way():
+    ctl = Controller(ControllerConfig(max_speed=34, corner_speed=26, commit_turn=0.4, commit_seconds=2.0))
+    committed_right_turn(ctl)
+    # one or two weak dashes on the LEFT (frames 642-660): the old controller turned full left
+    cmds = [ctl.step(LaneResult(found=True, confidence=0.55, source="dashes", offset=-0.55, lookahead=-0.55,
+                                far=-0.55, far_distance=0.45, dashes=[(0, 0)]), DT) for _ in range(20)]
+    assert all(c.wheel > 60 for c in cmds) and all(c.state == "hold" for c in cmds[6:])
+    # then the line is lost: the search continues the RIGHT turn
+    lost = [ctl.step(LaneResult(found=False), DT) for _ in range(20)]
+    assert all(c.wheel > 60 for c in lost[3:])
+
+
+def test_turn_commitment_follows_a_strong_reading_the_other_way():
+    ctl = Controller(ControllerConfig(max_speed=34, corner_speed=26, commit_turn=0.4, commit_seconds=2.0))
+    committed_right_turn(ctl)
+    cmd = ctl.step(LaneResult(found=True, confidence=1.0, source="dashes", offset=-0.5, lookahead=-0.6, far=-0.6,
+                              far_distance=0.6, dashes=[(0, 0)] * 5), DT)
+    assert cmd.wheel < 40 and cmd.state == "drive"
+
+
+def test_turn_commitment_is_off_by_default_and_on_for_the_real_car():
+    from src.drive import parse_args
+    from src.driving_options import controller_config
+    assert ControllerConfig().commit_turn > 1
+    real = controller_config(parse_args(["--vehicle", "real"]))
+    assert real.commit_turn == 0.4 and real.mode == "center"
+    assert controller_config(parse_args(["--vehicle", "real", "--mode", "racing"])).mode == "racing"

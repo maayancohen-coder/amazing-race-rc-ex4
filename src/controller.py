@@ -95,6 +95,13 @@ class ControllerConfig:
                                      # default since 2026-12-21: neutral in the simulator (seeded runs), and the
                                      # real car left the mat when it went straight after losing the line in curves
     hold_seconds: float = 1.5        # hold the turn at most this long, then search
+    commit_turn: float = 9.0         # TURN COMMITMENT (#30): after a confident turn of at least this much (0..1) ...
+                                     # (OFF by default = 9; the real car turns it on in config/profiles.json:
+                                     # in the simulator at 55-100 % it blocked real corrections on pink tracks)
+    commit_seconds: float = 2.0      # ... for this long a WEAK reading (fewer than 3 dashes or low confidence) that asks
+                                     # for a hard turn the other way is not followed: keep the turn (real run
+                                     # 2026-12-22 00:34: in the 2nd right U-turn one weak dash on the left turned
+                                     # the wheel full LEFT and the search went left while the track was on the right)
     # where the track is (#30): remembered from trusted frames, used when the line is lost and to check the
     # near sensor against the far one
     side_memory: float = 0.85        # smoothing of the remembered track side per trusted frame (0..1)
@@ -149,11 +156,15 @@ class Controller:
         self._trusted_time = 1e9     # seconds since that frame
         self._trusted_look = 0.0     # lookahead in that frame
         self._track_side = 0.0       # remembered side of the track: <0 left, >0 right
+        self._commit_dir = 0.0       # turn commitment: direction of the last confident hard turn (-1 / +1)
+        self._commit_time = 1e9      # seconds since that turn
+        self._commit_wheel = 50.0    # ... and the wheel then
 
     # ------------------------------------------------------------------ main
     def step(self, lane: LaneResult, dt: float) -> Command:
         cfg = self.cfg
         self._trusted_time += dt
+        self._commit_time += dt
         if self.emergency_stop:
             self._speed = 0.0
             self._last = Command(50.0, 0.0, "e-stop")
@@ -224,6 +235,17 @@ class Controller:
         predicted = error + cfg.latency * self._d_smooth
         raw = predicted + cfg.k_derivative * d_error
         steer = float(np.clip(raw, -1.0, 1.0))
+        weak = len(lane.dashes) < 3 or lane.confidence < 0.8
+        committed = self._commit_dir != 0 and self._commit_time <= cfg.commit_seconds
+        if committed and weak and np.sign(steer) == -self._commit_dir and abs(steer) >= cfg.commit_turn:
+            # a weak reading wants a hard turn the OTHER way in the middle of a committed turn: keep turning
+            steer = self._commit_dir * max(abs((self._commit_wheel - 50.0) / 50.0), cfg.commit_turn)
+            self._speed = min(self._speed, min(cfg.corner_speed, cfg.search_speed))
+            self._last = Command(50.0 + 50.0 * steer, self._speed, "hold", target, self._last.speed_limit,
+                                 track_side=float(self._commit_dir))
+            return self._last
+        if abs(steer) >= cfg.commit_turn and not weak:
+            self._commit_dir, self._commit_time, self._commit_wheel = float(np.sign(steer)), 0.0, 50.0 + 50.0 * steer
         wheel = 50.0 + 50.0 * steer
 
         # ---- speed: the lowest of what the near sensor, the far sensor and the map allow
@@ -353,6 +375,11 @@ class Controller:
             self._speed = max(self._last.speed, 0.0)
             return self._last
         at_loss = self._wheel_at_loss
+        if self._commit_dir != 0 and self._commit_time <= cfg.commit_seconds + self.lost_time:
+            # lost in (or right after) a committed turn: continue THAT turn, whatever weak readings said since
+            self._last_side = self._commit_dir
+            if np.sign(at_loss - 50.0) != self._commit_dir:
+                at_loss = self._commit_wheel
         # HOLD THE CURVE: the line was lost in the middle of a turn (in a tight curve it leaves the picture on the
         # inside). Keep turning the same way, as hard as before or harder, without speeding up, until it comes back.
         turning = (at_loss - 50.0) / 50.0
