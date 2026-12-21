@@ -23,7 +23,7 @@ PROFILES_FILE = Path(__file__).resolve().parent.parent / "config" / "profiles.js
 
 # One telemetry schema for both modes: values a mode does not have stay empty.
 TELEMETRY = ["mode", "armed", "wheel", "speed", "state", "track_type", "source", "confidence", "offset",
-             "lookahead", "heading", "far", "far_distance", "n_dashes", "target", "speed_limit", "visible_m",
+             "lookahead", "heading", "far", "far_distance", "n_dashes", "target", "track_side", "speed_limit", "visible_m",
              "horizon_s", "process_ms", "frame_age_ms", "delay_ms", "fps",
              # real car
              "steer_byte", "throttle_byte",
@@ -144,7 +144,7 @@ class Race:
                      "confidence": lane.confidence, "offset": lane.offset, "lookahead": lane.lookahead,
                      "heading": lane.heading, "far": lane.far, "far_distance": lane.far_distance,
                      "n_dashes": len(lane.dashes), "target": cmd.target, "speed_limit": cmd.speed_limit,
-                     "visible_m": cmd.visible_m, "horizon_s": cmd.horizon_s, "process_ms": process_ms,
+                     "track_side": cmd.track_side, "visible_m": cmd.visible_m, "horizon_s": cmd.horizon_s, "process_ms": process_ms,
                      "fps": self.fps, "top_speed": self.controller.cfg.max_speed,
                      "corner_speed": self.controller.cfg.corner_speed, "driving_mode": self.controller.cfg.mode,
                      "memory": self.memory.status() if self.memory else "track memory off",

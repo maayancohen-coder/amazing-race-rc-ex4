@@ -27,7 +27,7 @@ for longer than give_up_seconds (real car: it left the mat) does it stop and wai
 (The older reverse recovery is still available with lost_strategy = "reverse".)
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -90,11 +90,17 @@ class ControllerConfig:
     distrust_boundary_jumps: bool = False   # also hold a sudden jump found only from the boundaries (see step)
     trusted_confidence: float = 0.6  # a frame this confident is "trusted" ...
     trusted_seconds: float = 0.6     # ... and decides the search direction if it is at most this old
-    hold_turning: float = 9.0        # "hold" variant: lost while steering at least this much (0..1) -> keep the same
-                                     # arc at corner speed. OFF by default (9 = never): in the simulator it did worse
-                                     # than search (13/18 vs 15/18 runs), better only when the camera is blind
-                                     # for 0.4 s in a curve. Try --set hold_turning=0.4
+    hold_turning: float = 0.4        # lost while steering at least this much (0..1): it was a curve -> keep the same
+                                     # arc at corner speed toward where the line was, then search (#30). On by
+                                     # default since 2026-12-21: neutral in the simulator (seeded runs), and the
+                                     # real car left the mat when it went straight after losing the line in curves
     hold_seconds: float = 1.5        # hold the turn at most this long, then search
+    # where the track is (#30): remembered from trusted frames, used when the line is lost and to check the
+    # near sensor against the far one
+    side_memory: float = 0.85        # smoothing of the remembered track side per trusted frame (0..1)
+    max_disagree: float = 0.5        # boundaries say "turn one way", the dashes in view say the other way, by more
+                                     # than this: do not trust the boundaries (real run 2026-12-21 22:27, frames
+                                     # 558, 746, 1002: the mat edge was read as a boundary)
     give_up_seconds: float = 0.0     # stop after searching this long [s] (0 = never; the real car uses it so
                                      # it does not drive off across the room after leaving the mat)
     # reverse strategy only
@@ -113,6 +119,7 @@ class Command:
     speed_limit: float = 0.0         # the speed the planner allows right now [%]
     visible_m: float = 0.0           # how far ahead the middle line is visible [m]
     horizon_s: float = 0.0           # ... in seconds at the current speed
+    track_side: float = 0.0          # where the car believes the track is: <0 left, >0 right (also when lost)
 
 
 class Controller:
@@ -141,6 +148,7 @@ class Controller:
         self._trusted_side = 0.0     # ... and where the line was then
         self._trusted_time = 1e9     # seconds since that frame
         self._trusted_look = 0.0     # lookahead in that frame
+        self._track_side = 0.0       # remembered side of the track: <0 left, >0 right
 
     # ------------------------------------------------------------------ main
     def step(self, lane: LaneResult, dt: float) -> Command:
@@ -164,16 +172,29 @@ class Controller:
         # the mat (pink -> floor) was taken for a boundary, the line "jumped" from -0.4 to +1.0 and the car
         # turned full right in a LEFT curve (results/real_20261220_171941, frames 459 and 511)
         suspicious = short_view or (lane.source == "boundaries" and cfg.distrust_boundary_jumps)
-        if (suspicious and self._last.state == "drive" and self._prev_look is not None
-                and abs(lane.lookahead - self._prev_look) > cfg.max_jump and self._held < 6):
+        # the near sensor (from the boundaries) and the dash(es) in view point to different sides of the car
+        disagree = (lane.source == "boundaries" and len(lane.dashes) > 0
+                    and abs(lane.lookahead - lane.far) > cfg.max_disagree
+                    and np.sign(lane.lookahead) != np.sign(lane.far))
+        # ... or the boundaries alone send the car hard to the side opposite to where the track has been going
+        # (only when the line was not seen in the frame before, or jumps: a steady reading is real)
+        fresh = self._prev_look is None or self._last.state != "drive" or abs(lane.lookahead - self._prev_look) > cfg.max_jump
+        disagree = disagree or (lane.source == "boundaries" and fresh and abs(self._track_side) > 0.1
+                                and abs(lane.lookahead) > 0.6 and np.sign(lane.lookahead) != np.sign(self._track_side))
+        jumped = self._prev_look is not None and abs(lane.lookahead - self._prev_look) > cfg.max_jump
+        if (self._last.state in ("drive", "search", "hold") and self._held < 6
+                and (disagree or (suspicious and jumped and self._last.state == "drive"))):
             # the line suddenly jumped to another place and only one or two dashes support it:
             # most likely a wrong dash (the far boundary in a U-turn). Keep turning as before
             # (for at most 6 frames: if it is still there, it is real).
             self._held += 1
             self._last = Command(self._last.wheel, min(self._speed, cfg.corner_speed), "drive",
-                                 self._target, self._last.speed_limit)
+                                 self._target, self._last.speed_limit, track_side=self._track_side)
             self._speed = self._last.speed
             return self._last
+        if disagree and lane.dashes:
+            # still disagreeing after the hold: follow the dash, a painted line, not the boundary guess
+            lane = replace(lane, lookahead=lane.far, offset=0.5 * (lane.offset + lane.far))
         self._prev_look, self._held = lane.lookahead, 0
         # trusted frame: confident, and if found only from the boundaries, not a jump away from the last trusted
         # line (on the mat the edge of the mat was read as a boundary with confidence 0.7 - frame 512 above)
@@ -182,6 +203,9 @@ class Controller:
                 or abs(lane.lookahead - self._trusted_look) <= cfg.max_jump):
             self._trusted_time = 0.0                 # (the wheel itself is stored below, after it is computed)
             self._trusted_look = lane.lookahead
+            # remember on which side the track goes: the far point says it best, the near one is the backup
+            side = lane.far if lane.far_distance > 0 else lane.lookahead
+            self._track_side = cfg.side_memory * self._track_side + (1 - cfg.side_memory) * float(np.clip(side, -1, 1))
 
         self.lost_frames, self.lost_time = 0, 0.0
         if abs(lane.lookahead) > 0.05:
@@ -226,7 +250,8 @@ class Controller:
             self._speed = limit                                   # brake now
         else:
             self._speed = min(limit, self._speed + cfg.accel_per_second * dt)
-        self._last = Command(wheel, float(np.clip(self._speed, 0, 100)), "drive", target, limit, visible, horizon)
+        self._last = Command(wheel, float(np.clip(self._speed, 0, 100)), "drive", target, limit, visible, horizon,
+                             self._track_side)
         if self._trusted_time == 0.0:
             self._trusted_wheel, self._trusted_side = wheel, self._last_side
         return self._last
@@ -339,15 +364,15 @@ class Controller:
             # (the car was not turning enough)
             strength = abs(turning) * (1.15 if abs(self._last_side) > 0.6 else 1.0)
             wheel = 50.0 + 50.0 * side * min(1.0, strength)
-            self._speed = min(self._speed, max(cfg.corner_speed, 0.0))
-            self._last = Command(wheel, self._speed, "hold")
+            self._speed = min(self._speed, max(min(cfg.corner_speed, cfg.search_speed), 0.0))   # blind: not faster
+            self._last = Command(wheel, self._speed, "hold", track_side=float(side))
             return self._last
         # search: turn toward where the line was last seen, at search speed
         # (based on the wheel when the line was lost, not on the last search command,
         #  otherwise the turn grows every frame until the wheel is at full lock)
         if cfg.give_up_seconds and self.lost_time > cfg.give_up_seconds:
             self._speed = 0.0                                    # searched long enough: stop and wait
-            self._last = Command(50.0, 0.0, "stop")
+            self._last = Command(50.0, 0.0, "stop", track_side=self._track_side)
             return self._last
         if self._last_side:
             side = np.sign(self._last_side)
@@ -355,12 +380,15 @@ class Controller:
             side = np.sign(at_loss - 50.0)
         else:
             side = -1.0          # never saw the line: circle (to the left) until it comes into view
-        wheel = 50.0 + 50.0 * float(np.clip(side * cfg.search_turn + (at_loss - 50.0) / 100.0, -1, 1))
+        turn = side * cfg.search_turn
+        if np.sign(at_loss - 50.0) == side:
+            turn += (at_loss - 50.0) / 100.0             # lost while turning that way: turn a bit more
+        wheel = 50.0 + 50.0 * float(np.clip(turn, -1, 1))
         search_speed = cfg.search_speed
         if abs(at_loss - 50.0) > 20.0:
             # lost IN A CURVE: keep turning (above) but do not speed up to the search speed if the corner speed
             # is lower (the real car: search 30 %, corners 26 % - it accelerated out of the curve)
             search_speed = min(search_speed, cfg.corner_speed)
         self._speed = min(self._speed, search_speed) if self._speed > 0 else search_speed
-        self._last = Command(wheel, self._speed, "search")
+        self._last = Command(wheel, self._speed, "search", track_side=float(side))
         return self._last

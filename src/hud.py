@@ -10,7 +10,9 @@ place and readable at a glance:
     left           speed tape: Speed %, with bugs for the top speed and the planner's limit
     right          confidence and look-ahead bars
     scene          flight path marker (where the car points now) and flight director (where the
-                   controller aims); the gap between them is the steering error. FAR sensor ring.
+                   controller aims); the gap between them is the steering error. NEAR and FAR
+                   pointers on the middle line, the car's own path for the current wheel (#30),
+                   and when the line is lost an arrow to the side where the track is.
     bottom-left    data block: FPS, processing, delay
     bottom-right   chronometer: lap, lap time, best lap (simulator) / race time (real car)
 
@@ -261,11 +263,56 @@ def _scene_cues(pen, lane, command):
     pen.line((fpm[0] - r - pen.p(9), y), (fpm[0] - r, y), GREEN)
     pen.line((fpm[0] + r, y), (fpm[0] + r + pen.p(9), y), GREEN)
     pen.line((fpm[0], y - r), (fpm[0], y - r - pen.p(6)), GREEN)
+    # NEAR pointer: the point on the middle line the steering follows
+    nx = int(near_x)
+    cv2.circle(pen.img, (nx, y), pen.p(5), BLACK, pen.t() + 2, AA)
+    cv2.circle(pen.img, (nx, y), pen.p(5), WHITE, pen.t(), AA)
+    pen.text("NEAR", nx + pen.p(8), y - pen.p(6), 0.3, WHITE)
     # FAR sensor
     fx = int(w / 2 + lane.far * w / 2)
     cv2.circle(pen.img, (fx, lane.far_y), pen.p(9), BLACK, pen.t() + 2, AA)
     cv2.circle(pen.img, (fx, lane.far_y), pen.p(9), CYAN, pen.t(), AA)
     pen.text("FAR", fx + pen.p(12), lane.far_y + pen.p(4), 0.3, CYAN)
+
+
+def _own_path(pen, command):
+    """The path the car will take with the current wheel: a curve from the bottom center bending to the
+    wheel side (sharper with more wheel). Not an exact projection - a cue that shows the steering on the
+    ground, next to the middle line it should follow."""
+    wheel = getattr(command, "wheel", 50.0)
+    if getattr(command, "speed", 0.0) <= 0:
+        return
+    steer = (wheel - 50.0) / 50.0
+    h, w = pen.img.shape[:2]
+    y0, y1 = h - 1, int(h * 0.70)
+    ys = np.linspace(y0, y1, 12)
+    depth = (y0 - ys) / max(1, y0 - y1)                     # 0 at the car .. 1 at the top of the path
+    xs = w / 2 + steer * 0.3 * w * depth ** 2
+    pts = np.column_stack([xs, ys]).astype(np.int32)
+    color = AMBER if abs(steer) >= 0.95 else GREEN
+    for a, b in zip(pts[:-1:2], pts[1::2]):                 # dashed, so it is not taken for a track line
+        cv2.line(pen.img, tuple(map(int, a)), tuple(map(int, b)), BLACK, pen.t() + 2, AA)
+        cv2.line(pen.img, tuple(map(int, a)), tuple(map(int, b)), color, pen.t(), AA)
+
+
+def _track_arrow(pen, command, state):
+    """Line lost: a big arrow to the side where the controller looks for the track."""
+    if state not in ("hold", "search"):
+        return
+    side = getattr(command, "track_side", 0.0)
+    if abs(side) < 0.05:
+        side = getattr(command, "wheel", 50.0) - 50.0
+    if abs(side) < 1e-6:
+        return
+    right = side > 0
+    h, w = pen.img.shape[:2]
+    cy, size = int(h * 0.6), pen.p(22)
+    x = int(w * 0.78) if right else int(w * 0.22)
+    d = 1 if right else -1
+    tri = np.array([[x + d * size, cy], [x - d * size // 2, cy - size], [x - d * size // 2, cy + size]], np.int32)
+    cv2.fillPoly(pen.img, [tri], AMBER, AA)
+    cv2.polylines(pen.img, [tri], True, BLACK, pen.t() + 1, AA)
+    pen.text("TRACK", x - d * pen.p(4), cy + size + pen.p(14), 0.45, AMBER, anchor="center", bold=True)
 
 
 def _master(pen, t, state, frame_count):
@@ -352,7 +399,9 @@ def draw_hud(frame, lane, command, telemetry: dict):
     draw_lane(out, lane, command, s=pen.w / 848, sensors=False)
     t = telemetry
     state = getattr(command, "state", "drive")
+    _own_path(pen, command)
     _scene_cues(pen, lane, command)
+    _track_arrow(pen, command, state)
     _annunciators(pen, t, state)
     _steering_scale(pen, getattr(command, "wheel", 50.0))
     _deviation_scale(pen, lane.offset, lane.found, t.get("true_offset_cm", ""))
