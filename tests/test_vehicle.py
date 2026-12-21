@@ -184,3 +184,27 @@ def test_detector_and_controller_know_nothing_about_the_vehicle():
     for module in ("src/controller.py", "src/lane_detector.py"):
         text = (Path(__file__).resolve().parent.parent / module).read_text(encoding="utf-8")
         assert "vehicle" not in text.lower() and "SimVehicle" not in text
+
+
+@pytest.mark.parametrize("period,stall,ready", [(0.04, False, True), (1 / 9.2, False, False),
+                                                (0.04, True, False)])
+def test_preflight_separates_startup_from_sustained_rate(monkeypatch, period, stall, ready):
+    from types import SimpleNamespace
+
+    link = FakeLink()
+    vehicle = real_vehicle(link)
+    now = 0.0
+
+    def read(timeout):
+        nonlocal now
+        if stall and now >= 3.0:
+            now += timeout
+            return None, None, None
+        now += 1.1 if not now else period
+        return object(), now, 1
+
+    monkeypatch.setattr(link, "read", read)
+    monkeypatch.setattr("src.vehicle.time", SimpleNamespace(monotonic=lambda: now))
+    checks = vehicle.preflight()
+    assert all(c.ok for c in checks if c.critical) == ready
+    assert not link.commands

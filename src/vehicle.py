@@ -298,19 +298,33 @@ class RealCarVehicle(Vehicle):
 
     def preflight(self):
         checks = []
+        # RTSP startup can include waiting for a keyframe. Measure intervals
+        # only after the first image, and reject stalls even after a fast burst.
         start = time.monotonic()
-        frames = 0
-        while time.monotonic() - start < 1.5:
-            image, _received, _id = self.link.read(timeout=2.0)
+        image, _, _ = self.link.read(timeout=2.0)
+        first = previous = time.monotonic()
+        frames = int(image is not None)
+        longest = 0.0
+        while frames and previous - first < 3.0:
+            image, _, _ = self.link.read(timeout=0.5)
+            now = time.monotonic()
+            longest = max(longest, now - previous)
+            previous = now
             if image is None:
                 break
             frames += 1
-        elapsed = time.monotonic() - start
-        checks.append(Check("video", frames > 0,
-                            f"{frames} frames in {elapsed:.1f} s" if frames else
-                            f"no video from {self.link_cfg.rtsp_url} - is the laptop on the car's WiFi?"))
-        fps = frames / elapsed if elapsed else 0.0      # measured now, not the stream's (possibly stale) value
-        checks.append(Check("video rate", fps >= self.opt.min_video_fps, f"{fps:.1f} FPS"))
+        elapsed = previous - first
+        continuous = image is not None and longest <= 0.5
+        detail = (f"{frames} frames in {elapsed:.2f} s after startup ({first - start:.2f} s), "
+                  f"max gap {longest * 1000:.0f} ms")
+        if not frames:
+            detail = f"no video from {self.link_cfg.rtsp_url} - check the car WiFi"
+        elif not continuous:
+            detail += " - video stalled"
+        checks.append(Check("video", continuous, detail))
+        fps = (frames - 1) / elapsed if elapsed else 0.0
+        minimum = self.opt.min_video_fps
+        checks.append(Check("video rate", fps >= minimum, f"{fps:.2f} FPS (minimum {minimum:g})"))
         checks.append(Check("delay measured", self.latency_measured,
                             f"{self.camera_ms:.0f} ms" if self.latency_measured
                             else "never measured: python -m src.measure_latency", critical=False))
