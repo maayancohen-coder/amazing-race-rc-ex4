@@ -86,6 +86,10 @@ Available tracks: `oval`, `wavy`, `chicane`, `serpentine` (U-turns, like the cla
 **Your own track:** draw it with the mouse in the track editor, or write a JSON file –
 see [How to add a track](docs/how-to-add-a-track.md).
 
+## Project Site
+
+All documents and every recorded race, with telemetry graphs: **https://maayancohen-coder.github.io/amazing-race-rc-ex4/** (built by `.github/workflows/pages.yml` on every push to `main`; locally: `pip install markdown`, then `python -m website.build` and open `_site/index.html`).
+
 ## Quick Start – Web App (phone)
 
 ```bash
