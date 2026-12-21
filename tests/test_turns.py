@@ -84,3 +84,80 @@ def test_wrong_boundary_frames_before_a_loss_do_not_flip_the_search():
         ctl.step(LaneResult(found=True, confidence=conf, source="boundaries", offset=0.1, lookahead=look), DT)
     cmds = [ctl.step(LaneResult(found=False), DT) for _ in range(30)]
     assert all(c.wheel < 50 for c in cmds), [round(c.wheel) for c in cmds]
+
+
+def drive_with_line_left(ctl, frames=30):
+    for _ in range(frames):
+        ctl.step(LaneResult(found=True, confidence=1.0, source="dashes", offset=-0.25, lookahead=-0.1, far=-0.3,
+                            far_distance=0.6, dashes=[(0, 0)] * 4), DT)
+
+
+def test_boundaries_that_disagree_with_the_dash_in_view_do_not_steer_hard():
+    # real run 2026-12-21 22:27, frames 558 / 746: one dash on the left, the boundaries say "hard right"
+    # (the mat edge read as a boundary). The car turned full right and left the mat.
+    ctl = Controller(ControllerConfig(max_speed=40, corner_speed=26))
+    drive_with_line_left(ctl)
+    before = ctl.step(LaneResult(found=True, confidence=1.0, source="dashes", offset=-0.25, lookahead=-0.1,
+                                 far=-0.3, far_distance=0.6, dashes=[(0, 0)] * 4), DT).wheel
+    cmds = [ctl.step(LaneResult(found=True, confidence=0.7, source="boundaries", offset=-0.25, lookahead=0.45,
+                                far=-0.3, far_distance=0.2, dashes=[(0, 0)]), DT) for _ in range(10)]
+    assert all(c.wheel <= before + 5 for c in cmds), [round(c.wheel) for c in cmds]
+
+
+def test_boundaries_alone_against_the_remembered_track_side_are_held():
+    # frame 1002: nothing seen, then the boundaries alone say "full right" while the track was on the left
+    ctl = Controller(ControllerConfig(max_speed=40, corner_speed=26))
+    drive_with_line_left(ctl)
+    assert ctl.step(LaneResult(found=False), DT).track_side < 0
+    first = ctl.step(LaneResult(found=True, confidence=0.7, source="boundaries", offset=-0.2, lookahead=1.1,
+                                far=1.1), DT)
+    assert first.wheel < 75
+
+
+def test_line_lost_in_a_curve_holds_the_turn_by_default():
+    ctl, cmds = lose_line_in_right_curve(ControllerConfig())
+    assert cmds[5].state == "hold" and cmds[5].wheel > 70 and cmds[5].track_side > 0
+
+
+def test_steady_boundaries_in_a_real_curve_are_followed():
+    # the side check must not block a real curve seen only by its boundaries (serpentine in the simulator)
+    ctl = Controller(ControllerConfig(max_speed=40, corner_speed=26))
+    drive_with_line_left(ctl)
+    cmds = [ctl.step(LaneResult(found=True, confidence=0.8, source="boundaries", offset=0.1, lookahead=0.3 + 0.05 * i,
+                                far=0.3 + 0.05 * i), DT) for i in range(12)]
+    assert cmds[-1].wheel > 60
+
+
+def committed_right_turn(ctl):
+    for _ in range(10):        # a confident right turn (the 2nd right U-turn, real run 2026-12-22 00:34)
+        ctl.step(LaneResult(found=True, confidence=0.82, source="dashes", offset=-0.1, lookahead=0.6, heading=0.7,
+                            far=0.0, far_distance=0.5, dashes=[(0, 0)] * 3), DT)
+
+
+def test_turn_commitment_ignores_a_weak_reading_the_other_way():
+    ctl = Controller(ControllerConfig(max_speed=34, corner_speed=26, commit_turn=0.4, commit_seconds=2.0))
+    committed_right_turn(ctl)
+    # one or two weak dashes on the LEFT (frames 642-660): the old controller turned full left
+    cmds = [ctl.step(LaneResult(found=True, confidence=0.55, source="dashes", offset=-0.55, lookahead=-0.55,
+                                far=-0.55, far_distance=0.45, dashes=[(0, 0)]), DT) for _ in range(20)]
+    assert all(c.wheel > 60 for c in cmds) and all(c.state == "hold" for c in cmds[6:])
+    # then the line is lost: the search continues the RIGHT turn
+    lost = [ctl.step(LaneResult(found=False), DT) for _ in range(20)]
+    assert all(c.wheel > 60 for c in lost[3:])
+
+
+def test_turn_commitment_follows_a_strong_reading_the_other_way():
+    ctl = Controller(ControllerConfig(max_speed=34, corner_speed=26, commit_turn=0.4, commit_seconds=2.0))
+    committed_right_turn(ctl)
+    cmd = ctl.step(LaneResult(found=True, confidence=1.0, source="dashes", offset=-0.5, lookahead=-0.6, far=-0.6,
+                              far_distance=0.6, dashes=[(0, 0)] * 5), DT)
+    assert cmd.wheel < 40 and cmd.state == "drive"
+
+
+def test_turn_commitment_is_off_by_default_and_on_for_the_real_car():
+    from src.drive import parse_args
+    from src.driving_options import controller_config
+    assert ControllerConfig().commit_turn > 1
+    real = controller_config(parse_args(["--vehicle", "real"]))
+    assert real.commit_turn == 0.4 and real.mode == "center"
+    assert controller_config(parse_args(["--vehicle", "real", "--mode", "racing"])).mode == "racing"

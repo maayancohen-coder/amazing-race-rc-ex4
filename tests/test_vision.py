@@ -91,7 +91,8 @@ def test_lost_lane_turns_toward_last_seen_side_and_never_stops():
     for _ in range(30):
         ctl.step(LaneResult(found=True, confidence=1.0, lookahead=0.2, offset=0.1), dt)  # line on the right
     cmds = [ctl.step(LaneResult(found=False), dt) for _ in range(150)]                   # 5 s without a line
-    searching = [c for c in cmds if c.state == "search"]
+    # (a curve is held first - #30 - then the search goes on)
+    searching = [c for c in cmds if c.state in ("hold", "search")]
     assert len(searching) >= 140
     assert all(c.speed > 0 for c in cmds)                                    # never stops
     assert all(c.wheel > 50 for c in searching)                              # turns right, where the line was

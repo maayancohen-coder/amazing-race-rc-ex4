@@ -82,3 +82,26 @@ Scale: the floor tile and the car's own length in the same frame (car = 0.125 ti
   (back up a little with the wheel to the other side, then forward again).
 * The simulator's `--real-car` preset uses these numbers (max_steer 24 deg, left 0.63).
 * Not measured yet: whether the RIGHT side also turns further with more than 0x40.
+
+## Track side, near / far check, own path (#30, 2026-12-21)
+
+Real run `results/real_20261221_222756`: the car left the mat in curves. In frames 558, 746 and 1002 the
+line was found only from the **boundaries** (one of them was the edge of the mat) and the near sensor
+jumped to "hard right" (lookahead +0.45 .. +1.1) while the dash in view, and the track before, were on
+the **left**. The car turned full right and drove off the mat.
+
+* **Near vs far check**: boundaries that point to the other side than the dash in view are not followed
+  (hold for up to 6 frames, then follow the dash).
+* **Remembered track side**: from trusted frames (far sensor). A boundaries-only reading that appears
+  after a loss or jump and points hard to the other side is held the same way.
+* **Hold the turn** when the line is lost in a curve is now **on** (`hold_turning = 0.4`), at most
+  corner / search speed while blind.
+* **HUD**: NEAR and FAR pointers on the middle line, the car's own path for the current wheel (dashed),
+  and an amber **TRACK** arrow to the side the car turns to while the line is lost. `track_side` is in the
+  telemetry.
+
+Replay of the run's telemetry through the new controller: in the three frames the wheel stays at 46-52
+instead of 94-100. Simulator with the measured real-car steering (pink_mat, 4 tracks x 3 seeds, 3 laps):
+2.61 laps/min, 0 violations (before: 2.60, 0). Faster settings were worse there: top 48 -> 2.12 laps/min
+and 21 violations, corner 28 -> 3 violations. With this car's steering, more laps per minute comes from
+losing the line less, not from a higher top speed.

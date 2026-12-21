@@ -88,3 +88,18 @@ def test_hud_is_fast_enough(snapshot):
 def test_classic_view_still_available():
     race = Race(SimVehicle(SimOptions(track="oval")), ControllerConfig(), hud="classic")
     assert race.step().overlay is not None
+
+
+def test_track_arrow_and_own_path_when_the_line_is_lost():
+    import numpy as np
+    from src.controller import Command
+    from src.hud import draw_hud
+    from src.lane_detector import LaneResult
+    frame = np.full((360, 640, 3), 128, np.uint8)
+    t = {"mode": "real", "armed": 1, "speed": 22, "top_speed": 40}
+    left = draw_hud(frame, LaneResult(), Command(wheel=20, speed=22, state="hold", track_side=-1.0), t)
+    right = draw_hud(frame, LaneResult(), Command(wheel=80, speed=22, state="search", track_side=1.0), t)
+    amber = lambda img, x0, x1: int(np.sum((img[180:240, x0:x1, 0] < 60) & (img[180:240, x0:x1, 1] > 150)
+                                           & (img[180:240, x0:x1, 2] > 200)))
+    assert amber(left, 100, 180) > 50 and amber(left, 460, 540) == 0      # arrow on the left only
+    assert amber(right, 460, 540) > 50 and amber(right, 100, 180) == 0

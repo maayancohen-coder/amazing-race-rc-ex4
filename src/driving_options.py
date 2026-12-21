@@ -4,13 +4,14 @@ from src.controller import ControllerConfig
 from src.track_memory import TrackMemory
 
 
-def add_driving_args(parser, top_speed: float = None, corner_speed: float = None, give_up: float = None):
+def add_driving_args(parser, top_speed: float = None, corner_speed: float = None, give_up: float = None,
+                     mode: str = None):
     """top_speed / corner_speed / give_up: defaults for this program (the real car needs other ones
     than the simulator)."""
     defaults = ControllerConfig()
     parser.add_argument("--give-up", type=float, default=give_up if give_up is not None else defaults.give_up_seconds,
                         help="stop after searching for the lost line this long [s] (0 = never stop)")
-    parser.add_argument("--mode", default=defaults.mode, choices=["racing", "center", "road"],
+    parser.add_argument("--mode", default=mode or defaults.mode, choices=["racing", "center", "road"],
                         help="racing = wide arcs through curves (default), center = on the middle line, "
                              "road = right of the middle line")
     parser.add_argument("--top-speed", type=float, default=top_speed or defaults.max_speed,
@@ -25,8 +26,11 @@ def add_driving_args(parser, top_speed: float = None, corner_speed: float = None
 
 
 def controller_config(args) -> ControllerConfig:
-    return ControllerConfig(mode=args.mode, max_speed=args.top_speed, corner_speed=args.corner_speed,
-                            lost_strategy=args.lost, give_up_seconds=args.give_up)
+    # per-vehicle controller settings from config/profiles.json ("controller": {...}); options above win
+    extra = dict(getattr(args, "controller", None) or {})
+    return ControllerConfig(**{**extra, "mode": args.mode, "max_speed": args.top_speed,
+                               "corner_speed": args.corner_speed, "lost_strategy": args.lost,
+                               "give_up_seconds": args.give_up})
 
 
 def make_memory(args, default_name: str):

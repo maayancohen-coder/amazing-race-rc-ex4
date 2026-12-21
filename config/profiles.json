@@ -1,5 +1,5 @@
 {
-  "_comment": "Per-mode defaults (NFR-13). Command-line options override them. Speeds in %, times in s.",
+  "_comment": "Per-mode defaults (NFR-13). Command-line options override them. Speeds in %, times in s. real mode = center: the racing line moved the car to the INSIDE before right U-turns, which this car cannot steer tightly enough to follow (#30).",
   "sim": {
     "top_speed": 100.0,
     "corner_speed": 55.0,
@@ -11,6 +11,8 @@
     "top_speed": 40.0,
     "corner_speed": 26.0,
     "give_up": 4.0,
+    "mode": "center",
+    "controller": {"commit_turn": 0.4, "commit_seconds": 2.0},
     "max_speed": 100.0,
     "results_prefix": "real"
   }
