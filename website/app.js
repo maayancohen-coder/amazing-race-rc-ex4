@@ -127,7 +127,7 @@ function chart(el, runs, opts = {}) {
 }
 
 // ------------------------------------------------------------------ races list
-const COLS = [["mode", "vehicle"], ["name", "race"], ["started", "started"], ["duration_s", "duration s"], ["mean_speed", "mean speed"],
+const COLS = [["mode", "vehicle"], ["name", "race"], ["started", "started"], ["score", "score"], ["duration_s", "duration s"], ["mean_speed", "mean speed"],
   ["lost_percent", "line lost %"], ["longest_loss_s", "longest loss s"], ["mean_delay_ms", "delay ms"], ["wheel_full_lock", "full lock"],
   ["violations", "violations"], ["laps", "laps"]];
 
@@ -148,7 +148,7 @@ async function racesPage() {
   document.getElementById("q").oninput = (e) => { query = e.target.value.toLowerCase(); render(); };
   const cmp = document.getElementById("cmp");
   cmp.onclick = () => (location.href = `compare.html?ids=${[...picked].join(",")}`);
-  const val = (r, k) => (k === "name" ? name(r) : k === "mode" || k === "started" ? r[k] : r.summary[k]);
+  const val = (r, k) => (k === "name" ? name(r) : ["mode", "started", "score"].includes(k) ? r[k] ?? undefined : r.summary[k]);
   function render() {
     const rows = all.filter((r) => (filter === "all" || r.mode === filter)
       && (!query || `${r.id} ${name(r)} ${(getNote(r.id) || {}).text || ""} ${(getNote(r.id) || {}).tags || ""}`.toLowerCase().includes(query)))
@@ -180,6 +180,21 @@ async function racesPage() {
     <p class="legend"><span style="color:#ffbe00">■ line lost %</span><span style="color:#ff7b54">■ mean delay ms</span></p>`;
 }
 
+// ------------------------------------------------------------------ drive report (website/report.py)
+function reportHtml(r) {
+  if (!r) return "";
+  const list = (items, cls) => items.length ? `<ul class="ins">${items.map((t) => `<li class="${cls}">${esc(t)}</li>`).join("")}</ul>` : `<p class="hint">–</p>`;
+  return `<div class="card report"><div class="bar" style="justify-content:space-between"><h2 style="margin:0;border:0">Drive report</h2>
+      <button class="btn ghost" id="print">Print / save as PDF</button></div>
+    <p class="verdict ${r.level}">${r.score !== null ? `<b>${r.score}/100</b> · ` : ""}${esc(r.verdict)}</p>
+    <div class="grid2"><div><h3>✅ What went well</h3>${list(r.good, "good")}</div><div><h3>⚠️ Lessons</h3>${list(r.lessons, "warn")}</div></div>
+    ${r.moments.length ? `<h3>Hardest moments <span class="hint">(click to see it in the graph)</span></h3><ul class="ins">${r.moments.map((m) =>
+      `<li class="bad click" data-moment="${m.t}">${fmt(m.t, 1)} s – ${esc(m.text)}</li>`).join("")}</ul>` : ""}
+    ${r.vs_previous.length ? `<h3>Compared with the previous drive</h3><ul class="ins">${r.vs_previous.map((v) => `<li class="${v.level}">${esc(v.text)}</li>`).join("")}</ul>` : ""}
+    ${r.next.length ? `<h3>🎯 Try next time</h3>${list(r.next, "")}` : ""}
+    <p class="hint">Written automatically from the telemetry (website/report.py). Add your own conclusions in “My notes”.</p></div>`;
+}
+
 // ------------------------------------------------------------------ race debrief
 async function racePage() {
   const id = params.get("id");
@@ -189,7 +204,7 @@ async function racePage() {
   app.innerHTML = `<p><a href="races.html">‹ all races</a></p>
     <h1>${tag(race.mode)} ${esc(name(race))}</h1><p class="hint">${esc(race.id)} · ${esc(when(race))}</p>
     <div class="tiles">${Object.entries(s).map(([k, v]) => `<div class="tile"><div class="k">${esc(k.replace(/_/g, " "))}</div><div class="v">${esc(v)}</div></div>`).join("")}</div>
-    ${race.insights.length ? `<h2>What this drive says</h2><ul class="ins">${race.insights.map((i) => `<li class="${i.level}">${esc(i.text)}</li>`).join("")}</ul>` : ""}
+    ${reportHtml(race.report)}
     <h2>Telemetry</h2><div id="chart"></div>
     <div class="bar"><label class="hint">Compare with</label><select id="other"><option value="">– another drive –</option>
       ${all.filter((r) => r.id !== id).map((r) => `<option value="${esc(r.id)}">${esc(r.mode.toUpperCase())} · ${esc(name(r))} · ${esc(when(r))}</option>`).join("")}</select></div>
@@ -205,6 +220,8 @@ async function racePage() {
         <a class="btn ghost" href="${REPO}/blob/main/results/${encodeURIComponent(id)}/telemetry.csv">Raw telemetry.csv</a>
         <a class="btn ghost" href="${REPO}/tree/main/results/${encodeURIComponent(id)}">All files on GitHub</a></div>
       ${race.info && Object.keys(race.info).length ? `<details><summary>Race settings</summary><pre><code>${esc(JSON.stringify(race.info, null, 2))}</code></pre></details>` : ""}</div></div>`;
+  document.querySelectorAll("[data-moment]").forEach((li) => li.onclick = () => ch.zoom(+li.dataset.moment - ((race.telemetry.time || [0])[0] || 0)));
+  const pr = document.getElementById("print"); if (pr) pr.onclick = () => print();
   let ch = chart(document.getElementById("chart"), [{ label: name(race), tel: race.telemetry, events: race.events }]);
   const on = new Set(kinds);
   function renderEvents() {

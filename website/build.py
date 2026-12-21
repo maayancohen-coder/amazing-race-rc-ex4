@@ -23,6 +23,7 @@ ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
 from src import analyze_run  # noqa: E402
 from web import races  # noqa: E402
+from website.report import drive_report  # noqa: E402
 
 OUT = ROOT / "_site"
 REPO = "https://github.com/maayancohen-coder/amazing-race-rc-ex4"
@@ -100,43 +101,24 @@ def race_data(path: Path) -> dict:
     if rows and "state" in rows[0]:
         tel["state"] = [r.get("state", "") for r in thin]
     ev = [{"t": _num(e.get("time")), "event": e.get("event", ""), "detail": e.get("detail", "")} for e in events]
-    return {"telemetry": tel, "events": ev, "summary": summary, "info": races._read_json(path / "race.json")}
-
-
-def insights(r: dict, d: dict) -> list:
-    """Short plain-language findings for one race (rules of thumb, checked against the SRS targets)."""
-    s, out = d["summary"], []
-    if s.get("manual"):
-        return ["Manual drive: only the bytes sent to the car were recorded (no detection data)."]
-    if s.get("lost_percent") is not None:
-        lvl = "bad" if s["lost_percent"] > 15 else "warn" if s["lost_percent"] > 5 else "good"
-        out.append((lvl, f"Line lost {s['lost_percent']}% of the time ({s.get('line_lost', 0)} times, longest "
-                         f"{s.get('longest_loss_s', 0)} s)."))
-    if s.get("mean_delay_ms"):
-        lvl = "bad" if s["mean_delay_ms"] > 150 else "good"
-        out.append((lvl, f"Mean video delay {s['mean_delay_ms']:.0f} ms (target < 150 ms)."))
-    if s.get("low_confidence_percent") is not None and s["low_confidence_percent"] > 20:
-        out.append(("warn", f"Low detection confidence {s['low_confidence_percent']}% of the time."))
-    if s.get("wheel_full_lock"):
-        out.append(("warn", f"Wheel at full lock {s['wheel_full_lock']} times: the car may be steering too late "
-                            "or the steering range is too small (Issue #6)."))
-    if s.get("fps") and s["fps"] < 20:
-        out.append(("warn", f"Only {s['fps']} FPS."))
-    if s.get("violations"):
-        out.append(("bad", f"{s['violations']} violations."))
-    return [{"level": l, "text": t} for l, t in out]
+    return {"telemetry": tel, "events": ev, "summary": summary, "info": races._read_json(path / "race.json"), "_rows": rows}
 
 
 def build_races():
-    index = []
-    for r in races.list_races():
+    index, previous = [], {}
+    for r in sorted(races.list_races(), key=lambda r: r["started"]):       # oldest first: "vs previous drive"
         d = race_data(races.race_dir(r["id"]))
+        rows = d.pop("_rows")
         r = {k: r[k] for k in ("id", "mode", "started", "track", "style", "driving_mode")}
         r["summary"] = {k: v for k, v in d["summary"].items() if not isinstance(v, (dict, list))}
-        r["insights"] = insights(r, d)
-        d.update(r)
+        rep = drive_report(rows, d["summary"], previous.get(r["mode"]))
+        r["score"], r["verdict"] = rep["score"], rep["verdict"]
+        if rows and "state" in rows[0]:
+            previous[r["mode"]] = d["summary"]
+        d.update(r, report=rep)
         (OUT / "data" / f"{r['id']}.json").write_text(json.dumps(d, separators=(",", ":")), encoding="utf-8")
         index.append(r)
+    index.reverse()                                                        # newest first in the list
     (OUT / "data" / "races.json").write_text(json.dumps(index, separators=(",", ":")), encoding="utf-8")
     shell = '<div id="app"><p>Loading…</p></div><script src="app.js"></script>'
     for name, title in (("races", "Races"), ("race", "Race debrief"), ("compare", "Compare"), ("notes", "Notes")):

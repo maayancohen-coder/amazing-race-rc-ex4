@@ -19,3 +19,6 @@ tr.click{cursor:pointer}tr.click:hover td{background:#16211b}
 .ev{max-height:360px;overflow:auto;display:block}
 .hidden{display:none}
 #tbl td{white-space:nowrap}
+.verdict{font-size:18px;margin:6px 0 4px}.verdict.good{color:var(--green)}.verdict.warn{color:var(--amber)}.verdict.bad{color:var(--red)}
+.report h3{margin:14px 0 4px}li.click{cursor:pointer}li.click:hover{filter:brightness(1.3)}
+@media print{header,.bar select,#print,#note,#tags,.chart,.hint,textarea,input{display:none!important}body{background:#fff;color:#000}.card,.tile,.ins li{background:#fff;color:#000;border-color:#999}}
