@@ -12,9 +12,11 @@ Pipeline (per frame):
   2. measure the road color and build the color-distance image
   3. extract thin painted lines with a morphological top-hat filter
      (large areas that differ from the road, such as the floor or the mat border, are removed)
-  4. split the line pixels into blobs: short blobs = dashes, long thin blobs = solid lines
-  5. chain the dashes from the bottom of the image upwards -> the middle line
-  6. fit a curve x = f(y) through the chain; fall back to the boundaries if dashes are missing
+  4. find the top edge of the track surface (the mat) and drop line pixels above it (#25)
+  5. split the line pixels into blobs: short blobs = dashes, long thin blobs = solid lines;
+     drop "dashes" that are the broken far end of a solid line (#25)
+  6. chain the dashes from the bottom of the image upwards -> the middle line
+  7. fit a curve x = f(y) through the chain; fall back to the boundaries if dashes are missing
 All positions in the result are in pixels of the ORIGINAL frame.
 """
 
@@ -43,6 +45,16 @@ class DetectorConfig:
     off_track_distance: float = 25.0 # color difference from the learned track surface that means "off the track"
     off_track_frames: int = 3        # frames in a row before the car counts as off the track
     learn_frames: int = 8            # confident frames used to learn the track surface color
+    # REAL MAT (#25): the camera is low, the mat is only the bottom of the picture, and the middle-line
+    # tape is glossy (it reflects the ceiling lights and looks grey, not black).
+    mat_edge: bool = True            # ignore line pixels above the top edge of the track surface
+    surface_distance: int = 30       # color distance that still counts as track surface (for the mat edge)
+    mat_edge_margin: int = 2         # [px] below the edge
+    chroma_drop_gain: float = 0.0    # colored road (pink): a loss of the road's color counts as a line. OFF:
+                                     # no gain on the real run, worse in the simulator (docs/simulation-review.md)
+    min_road_chroma: float = 20.0    # the road counts as colored above this Lab chroma
+    solid_extension: float = 20.0    # [px] a dash this close beyond the far end of a solid line, and ...
+    solid_extension_px: float = 3.0  # ... this close to its direction, is a piece of that line, not a dash
 
 
 @dataclass
@@ -84,6 +96,7 @@ class LaneDetector:
         self._track_color = None  # learned Lab color of the track surface
         self._learned = 0         # confident frames that went into _track_color
         self._off_streak = 0      # frames in a row with a surface that is not the track
+        self._mat_top = None      # top edge of the track surface per column (work coordinates, ROI rows)
 
     # ------------------------------------------------------------------ public
     def detect(self, frame: np.ndarray) -> LaneResult:
@@ -97,6 +110,7 @@ class LaneDetector:
         lab = cv2.cvtColor(roi, cv2.COLOR_BGR2LAB)
         road = self._measure_road_color(lab, W)
         distance = self._color_distance(lab, road)
+        distance = self._add_chroma_drop(distance, lab, road)
 
         result = LaneResult()
         if self._off_track():
@@ -107,8 +121,13 @@ class LaneDetector:
             return result
         result.track_type = self._stable_track_type(self._classify_track(road))
         mask = self._line_mask(distance)
+        self._mat_top = self._surface_top(distance, mask)
+        if self._mat_top is not None:
+            rows = np.arange(mask.shape[0])[:, None]
+            mask[rows < self._mat_top[None, :] + cfg.mat_edge_margin] = 0   # above the mat: not our lines
 
         dashes, solids = self._blobs(mask, distance)
+        dashes = self._drop_solid_pieces(dashes, solids)
         ref_y = int(H * cfg.reference_row) - top
         look_y = int(H * cfg.lookahead_row) - top
         chain = self._chain(dashes, ref_y)
@@ -223,6 +242,79 @@ class LaneDetector:
         diff[:, :, 1:] *= 1.5   # hue differences count a bit more: a pink line on white is only a bit darker
         return np.clip(np.sqrt((diff ** 2).sum(axis=2)), 0, 255).astype(np.uint8)
 
+    def _add_chroma_drop(self, distance: np.ndarray, lab: np.ndarray, road: np.ndarray) -> np.ndarray:
+        """On a colored road (pink), any line - black, grey or glossy tape reflecting the lights - is a
+        place where the road's color is missing. The plain color distance misses glossy grey tape
+        (#25: tape L 70-120, chroma ~12; pink road L ~100, chroma ~26), so the loss of chroma counts too."""
+        gain = self.cfg.chroma_drop_gain
+        road_chroma = float(np.hypot(road[1] - 128, road[2] - 128))
+        if gain <= 0 or road_chroma < self.cfg.min_road_chroma:
+            return distance
+        L = lab[:, :, 0].astype(np.float32)
+        a = lab[:, :, 1].astype(np.float32) - 128
+        b = lab[:, :, 2].astype(np.float32) - 128
+        # a shadow or the dark corners of the lens make the road darker AND less colored in the same
+        # proportion: compare with the chroma the road would have at this brightness
+        expected = road_chroma * np.clip(L / max(float(road[0]), 1.0), 0, 1.2)
+        drop = np.clip(expected - np.hypot(a, b), 0, None) * gain
+        # added to the color distance (not instead of it): grey tape differs a little in brightness AND
+        # in chroma; camera noise on its own stays far below the line threshold
+        return np.clip(np.hypot(distance.astype(np.float32), drop), 0, 255).astype(np.uint8)
+
+    def _surface_top(self, distance: np.ndarray, mask: np.ndarray):
+        """Row of the top edge of the track surface in each column (None = no edge found).
+
+        The surface is the road-colored area (lines included) that touches the bottom of the picture.
+        Above it is the floor, a shoe, a door: whatever is dark there is not a line of the track."""
+        if not self.cfg.mat_edge:
+            return None
+        H, W = distance.shape
+        surface = ((distance < self.cfg.surface_distance) | (mask > 0)).astype(np.uint8)
+        surface = cv2.morphologyEx(surface, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
+        n, labels, stats, _ = cv2.connectedComponentsWithStats(surface, connectivity=4)
+        keep = np.zeros_like(surface)
+        for i in range(1, n):
+            if stats[i, 1] + stats[i, 3] >= H - 2 and stats[i, 4] > 0.05 * H * W:
+                keep[labels == i] = 1
+        if not keep.any():
+            return None
+        top = np.where(keep.any(axis=0), keep.argmax(axis=0), H).astype(np.float32)
+        # a narrow notch in the edge (a line or a shadow at the edge) should not cut the surface
+        return cv2.erode(top.reshape(1, -1), np.ones((1, 9), np.uint8)).ravel()
+
+    def _drop_solid_pieces(self, dashes, solids):
+        """Remove dashes that continue a solid line: far away a thin line breaks into short pieces
+        that look like dashes (#25, frame 198: the far part of the right boundary).
+
+        Only right beyond the line's far end: in perspective every line points to the vanishing point,
+        so a longer reach would also remove the real dashes up there."""
+        reach, width = self.cfg.solid_extension, self.cfg.solid_extension_px
+        if not dashes or not solids or reach <= 0:
+            return dashes
+        ends = []
+        for pts in solids:
+            p = np.asarray(pts, np.float32)
+            far = p[p[:, 1] <= np.percentile(p[:, 1], 40)]          # the far part of the line (top)
+            if len(far) < 5:
+                continue
+            vx, vy, _, _ = cv2.fitLine(far, cv2.DIST_L2, 0, 0.01, 0.01).ravel()
+            if vy > 0:
+                vx, vy = -vx, -vy                                   # point away from the car (up)
+            tip = far[np.argmax(far[:, 0] * vx + far[:, 1] * vy)]   # the farthest point along that direction
+            ends.append((tip, vx, vy))
+        kept = []
+        for d in dashes:
+            piece = False
+            for tip, vx, vy in ends:
+                dx, dy = d[0] - tip[0], d[1] - tip[1]
+                along = dx * vx + dy * vy                            # > 0: beyond the far end
+                if 0 < along <= reach and abs(dx * vy - dy * vx) <= width:
+                    piece = True
+                    break
+            if not piece:
+                kept.append(d)
+        return kept
+
     @staticmethod
     def _classify_track(road_lab: np.ndarray) -> str:
         """Name the track by the color of its surface (for display and logs)."""
@@ -296,6 +388,13 @@ class LaneDetector:
                 ring = (labels[y0:y1, x0:x1] != i) & (mask[y0:y1, x0:x1] == 0)
                 if ring.any() and distance[y0:y1, x0:x1][ring].mean() > self.cfg.max_ring_distance:
                     continue
+                # right at the mat edge: a dash lies ON the road, so there is road above it too. The lower
+                # edge of an object standing on the mat edge (a shoe, #25) has road only below it.
+                top_edge = None if self._mat_top is None else self._mat_top[int(np.clip(cx, 0, W - 1))]
+                if top_edge is not None and cy - top_edge < 20:
+                    above = ring[: max(1, y - y0)]
+                    if above.any() and np.median(distance[y0:y, x0:x1][above]) > self.cfg.max_ring_distance:
+                        continue
                 dashes.append((float(cx), float(cy), float(np.sqrt(area))))
         return dashes, solids
 

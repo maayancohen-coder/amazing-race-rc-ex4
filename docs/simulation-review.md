@@ -119,6 +119,40 @@ Duckietown (city tiles, differential drive), tinycarlo (kept as a reference for 
 5. Validate: run the lane detector on real and simulated frames of similar scenes and compare
    detection results and lane-offset statistics.
 
+## 6a. Real mat vs simulator: lane detection (#25, 2026-12-21)
+
+The real run `results/real_20261221_145252` was replayed through `LaneDetector` (the replay gives the
+same results as the run's telemetry). Before the change, 74 % of the frames that followed dashes had
+only 1-2 of them, and the picked "dash" was often not the middle line:
+
+| cause | example frames | rule added |
+|---|---|---|
+| dark things above the far edge of the mat (shoe, door, floor) | 198, 764 | find the mat's top edge; ignore line pixels above it; near the edge a dash needs road above it too |
+| the far end of a thin solid line breaks into short pieces | 198, 575 | a "dash" within 20 px beyond the far end of a solid line, on its direction, is a piece of it |
+| glossy middle-line tape looks grey, not black | 198 | chroma-drop option (`chroma_drop_gain`), **off**: no gain on the real run, more departures in the simulator |
+| stains / printed marks taken as one dash | 575, 2303 | not changed: one dash alone has confidence < 0.4, so the controller treats it as "line lost" |
+| a dark object on the mat itself | 764 | not solved |
+
+Replay of `real_20261221_145252` (3313 frames):
+
+| | before | after |
+|---|---|---|
+| frames without a line | 1302 | 1040 |
+| frames with confidence >= 0.4 | 42.4 % | 46.3 % |
+
+Simulator, oval, one lap, camera-noise seeds (laps without departure):
+
+| style | before | after |
+|---|---|---|
+| white (seeds 0-11) | 12 / 12 | 12 / 12 |
+| black (seeds 0-11) | 12 / 12 | 12 / 12 |
+| pink (seeds 0-15) | 11 / 16 | 14 / 16 |
+| pink_lines (seeds 0-11) | 10 / 12 | 11 / 12 |
+| pink_mat (seeds 0-11) | 10 / 12 | 10 / 12 |
+
+The mat-edge rule also helps #24 (pink: 11 -> 14 of 16), but does not solve it.
+Tests: `tests/test_real_mat.py` (three real frames in `tests/real_frames`).
+
 ## 7. Sources
 
 - Donkey Car documentation – Donkey Simulator: https://docs.donkeycar.com/guide/deep_learning/simulator/
