@@ -235,3 +235,4 @@ config/firebase-key.json
 *firebase*adminsdk*.json
 # cloud copy receipt, per race
 results/*/cloud.json
+_site/
