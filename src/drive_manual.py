@@ -85,9 +85,9 @@ def main():
         while True:
             frame, received, frame_id = car.read()
             if frame is None:
-                print("No video for 2 seconds - is the laptop still on the car's WiFi?")
-                car.drive(wheel, 0.0)
-                continue
+                car.drive(50.0, 0.0)
+                print("No video for 2 seconds. Stopping. Check the car WiFi and retry with --transport tcp.")
+                break
             if recorder is None and args.record:
                 h, w = frame.shape[:2]
                 out = f"results/manual_{datetime.now():%Y%m%d_%H%M%S}"

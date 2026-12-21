@@ -103,3 +103,53 @@ def test_command_line_defaults_reach_the_car():
     assert cfg.steer_right_range == CarLinkConfig.steer_right_range
     assert to_bytes(0, 0, cfg)[0] == 0x80 - 0x7F
     assert link_config(parser.parse_args(["--steer-left", "0x60"])).steer_left_range == 0x60
+
+
+def test_video_shutdown_waits_for_read(monkeypatch):
+    import threading
+    from src import car_link
+
+    calls = []
+    started = threading.Event()
+
+    class Capture:
+        def isOpened(self):
+            return True
+
+        def set(self, *args):
+            pass
+
+        def read(self):
+            started.set()
+            time.sleep(0.1)
+            calls.append("read finished")
+            return False, None
+
+        def release(self):
+            calls.append("released")
+
+    def open_capture(url, backend, params):
+        assert car_link.cv2.CAP_PROP_READ_TIMEOUT_MSEC in params
+        return Capture()
+
+    monkeypatch.setenv("OPENCV_FFMPEG_CAPTURE_OPTIONS", "")
+    monkeypatch.setattr(car_link.cv2, "VideoCapture", open_capture)
+    stream = car_link.VideoStream("rtsp://test")
+    assert started.wait(1)
+    stream.close()
+    assert calls == ["read finished", "released"]
+
+
+def test_manual_exits_on_video_loss(monkeypatch):
+    from src import drive_manual
+    from unittest.mock import MagicMock
+
+    link = MagicMock()
+    link.__enter__.return_value = link
+    link.read.side_effect = [(None, None, None)]
+    monkeypatch.setattr(drive_manual, "CarLink", lambda cfg: link)
+    monkeypatch.setattr(drive_manual.cv2, "destroyAllWindows", lambda: None)
+    monkeypatch.setattr("sys.argv", ["drive_manual", "--transport", "tcp"])
+    drive_manual.main()
+    link.drive.assert_called_once_with(50.0, 0.0)
+    link.__exit__.assert_called_once()

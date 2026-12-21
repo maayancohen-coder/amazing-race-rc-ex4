@@ -134,7 +134,8 @@ class VideoStream:
         else:
             os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = os.environ.get(
                 "CAR_FFMPEG_OPTIONS", LOW_LATENCY_FFMPEG.replace("udp", transport))
-            params = [cv2.CAP_PROP_N_THREADS, decoder_threads, cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 5000]
+            params = [cv2.CAP_PROP_N_THREADS, decoder_threads, cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 5000,
+                      cv2.CAP_PROP_READ_TIMEOUT_MSEC, 2000]
             self._cap = cv2.VideoCapture(url, cv2.CAP_FFMPEG, params)
             if not self._cap.isOpened() and transport == "udp":
                 # some cameras do not stream over UDP: try TCP, still without buffering
@@ -146,9 +147,17 @@ class VideoStream:
                 "  1. Is the car on, and is the laptop connected to the car's WiFi?\n"
                 "  2. Try the same URL in VLC (Media > Open Network Stream).")
         self._cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
-        threading.Thread(target=self._loop, daemon=True).start()
+        self._reader = threading.Thread(target=self._loop, daemon=True)
+        self._reader.start()
 
     def _loop(self):
+        try:
+            self._read_frames()
+        finally:
+            # FFmpeg must never be released concurrently with read().
+            self._cap.release()
+
+    def _read_frames(self):
         window_start, count, longest, prev = time.monotonic(), 0, 0.0, None
         while self._running:
             ok, frame = self._cap.read()
@@ -183,8 +192,8 @@ class VideoStream:
 
     def close(self):
         self._running = False
-        time.sleep(0.05)
-        self._cap.release()
+        if threading.current_thread() is not self._reader:
+            self._reader.join(timeout=3.0)
 
 
 class CarLink:
