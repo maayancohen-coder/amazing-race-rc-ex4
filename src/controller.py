@@ -134,6 +134,7 @@ class Controller:
         self._last_side = 0.0        # where the line was last seen: <0 left, >0 right
         self._wheel_at_loss = 50.0   # wheel when the line was lost (search starts from it)
         self._prev_look = None       # lookahead in the previous frame (to catch sudden jumps)
+        self._pending_dash = None
         self._held = 0               # frames in a row a jump was not trusted
         self._saturated = 0          # frames in a row at full lock with the line escaping
         self._visible = None         # smoothed visible distance [m]
@@ -145,6 +146,7 @@ class Controller:
     # ------------------------------------------------------------------ main
     def step(self, lane: LaneResult, dt: float) -> Command:
         cfg = self.cfg
+        pending, self._pending_dash = self._pending_dash, None
         self._trusted_time += dt
         if self.emergency_stop:
             self._speed = 0.0
@@ -160,6 +162,21 @@ class Controller:
             return self._lost(dt)
 
         short_view = lane.source == "dashes" and len(lane.dashes) < cfg.min_view_dashes
+        # Two consecutive confident pairs on the same side outweigh an older
+        # estimate. A lone dash or a frame gap cannot confirm the jump.
+        pair = (short_view and len(lane.dashes) >= 2 and lane.confidence >= cfg.trusted_confidence
+                and lane.offset * lane.lookahead > 0)
+        if (pair and pending is not None and pending * lane.lookahead > 0
+                and abs(pending - lane.lookahead) <= cfg.max_jump):
+            short_view = False
+            # A change of estimate is not a one-frame motion of the car.
+            self._prev_error = None
+            self._d_smooth = 0.0
+        # If both the painted dash and near offset contradict a boundary
+        # extrapolation, apply the same jump filter even in the default profile.
+        if (lane.source == "boundaries" and bool(lane.dashes)
+                and lane.offset * lane.lookahead < 0 and lane.far * lane.lookahead < 0):
+            short_view = True
         # the line found only from the boundaries is not trusted when it jumps either: on the real mat the edge of
         # the mat (pink -> floor) was taken for a boundary, the line "jumped" from -0.4 to +1.0 and the car
         # turned full right in a LEFT curve (results/real_20261220_171941, frames 459 and 511)
@@ -169,6 +186,8 @@ class Controller:
             # the line suddenly jumped to another place and only one or two dashes support it:
             # most likely a wrong dash (the far boundary in a U-turn). Keep turning as before
             # (for at most 6 frames: if it is still there, it is real).
+            if pair:
+                self._pending_dash = lane.lookahead
             self._held += 1
             self._last = Command(self._last.wheel, min(self._speed, cfg.corner_speed), "drive",
                                  self._target, self._last.speed_limit)
