@@ -298,14 +298,20 @@ class RealCarVehicle(Vehicle):
 
     def preflight(self):
         checks = []
+        # Drain startup frames, then measure a fresh window. Bound each read
+        # by the remaining budget even if the camera never starts streaming.
         start = time.monotonic()
+        sample = start + 2.0
+        deadline = sample + 1.5
         frames = 0
-        while time.monotonic() - start < 1.5:
-            image, _received, _id = self.link.read(timeout=2.0)
+        while (now := time.monotonic()) < deadline:
+            image, _, _ = self.link.read(timeout=deadline - now)
             if image is None:
                 break
-            frames += 1
-        elapsed = time.monotonic() - start
+            received = time.monotonic()
+            if sample <= received <= deadline:
+                frames += 1
+        elapsed = deadline - sample
         checks.append(Check("video", frames > 0,
                             f"{frames} frames in {elapsed:.1f} s" if frames else
                             f"no video from {self.link_cfg.rtsp_url} - is the laptop on the car's WiFi?"))

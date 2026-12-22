@@ -184,3 +184,27 @@ def test_detector_and_controller_know_nothing_about_the_vehicle():
     for module in ("src/controller.py", "src/lane_detector.py"):
         text = (Path(__file__).resolve().parent.parent / module).read_text(encoding="utf-8")
         assert "vehicle" not in text.lower() and "SimVehicle" not in text
+
+
+@pytest.mark.parametrize("rates,expected", [([3, 25], True), ([9, 9], False), ([25, 0], False)])
+def test_preflight_uses_fresh_rate_with_bounded_warmup(monkeypatch, rates, expected):
+    clock = [0.0]
+    link = FakeLink()
+    vehicle = real_vehicle(link)
+    seq = [0]
+
+    def read(timeout):
+        rate = rates[int(clock[0] >= 1.5)]
+        interval = 1 / rate if rate else float("inf")
+        clock[0] += min(timeout, interval)
+        if interval > timeout:
+            return None, None, None
+        seq[0] += 1
+        return object(), clock[0], seq[0]
+
+    monkeypatch.setattr(link, "read", read)
+    monkeypatch.setattr("src.vehicle.time.monotonic", lambda: clock[0])
+    checks = vehicle.preflight()
+    assert all(c.ok for c in checks if c.critical) == expected
+    assert clock[0] <= 3.5
+    assert not link.commands and not vehicle.starts_armed
