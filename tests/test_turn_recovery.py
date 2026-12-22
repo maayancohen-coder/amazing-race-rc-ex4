@@ -37,3 +37,28 @@ def test_two_consistent_dash_frames_override_wrong_steering():
     before = ctl.step(right, 0.04)
     assert ctl.step(left, 0.04).wheel == before.wheel > 50
     assert ctl.step(left, 0.04).wheel < 50
+
+
+def test_real_steering_filters_alternating_dash_counts_and_stops_immediately():
+    from src.drive import parse_args
+    from src.driving_options import controller_config
+
+    cfg = controller_config(parse_args(["--vehicle", "real"]))
+    ctl = Controller(cfg)
+    # Real recording at 5.50 s: the distant third dash flickers in and out.
+    near = LaneResult(found=True, source="dashes", confidence=.8, dashes=[(0, 0)] * 2,
+                      offset=-.277, lookahead=-.0084, far=-.126)
+    far = LaneResult(found=True, source="dashes", confidence=1, dashes=[(0, 0)] * 3,
+                     offset=-.283, lookahead=.144, far=-.002)
+    wheels = [ctl.step(lane, .03).wheel for lane in [near] * 10 + [far, near] * 5]
+    assert max(wheels[-10:]) - min(wheels[-10:]) < 12
+    turn = LaneResult(found=True, source="dashes", confidence=1, dashes=far.dashes,
+                      offset=.7, lookahead=.95, far=.95)
+    for dt in [.02, .04] * 6:
+        cmd = ctl.step(turn, dt)
+        assert abs(cmd.wheel - wheels[-1]) <= cfg.wheel_rate * dt + 1e-6
+        wheels.append(cmd.wheel)
+    assert wheels[-1] > 95
+    ctl.emergency_stop = True
+    stopped = ctl.step(turn, .01)
+    assert (stopped.wheel, stopped.speed) == (50, 0)

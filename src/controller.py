@@ -44,6 +44,9 @@ class ControllerConfig:
     k_offset: float = 0.5            # steering per unit of offset error
     k_derivative: float = 0.04       # damping
 
+    steering_tau: float = 0.0        # steering output filter time constant [s], zero disables
+    wheel_rate: float = 0.0          # max wheel percentage points/s, zero disables
+
     # speed (both sensors)
     max_speed: float = 100.0         # on a straight [%] (simulator; drive_real uses lower defaults)
     corner_speed: float = 55.0       # in the sharpest curve [%] (60 slid off the serpentine once)
@@ -163,6 +166,25 @@ class Controller:
 
     # ------------------------------------------------------------------ main
     def step(self, lane: LaneResult, dt: float) -> Command:
+        previous = self._last.wheel
+        cmd = self._step(lane, dt)
+        # Apply once across drive, turn hold and recovery. Never delay a stop.
+        if cmd.speed != 0 and cmd.wheel != previous and (self.cfg.steering_tau > 0 or self.cfg.wheel_rate > 0):
+            self._last = replace(cmd, wheel=self._filter_wheel(previous, cmd.wheel, max(dt, 0.0)))
+        if self._trusted_time == 0.0 and cmd.state == "drive":
+            self._trusted_wheel, self._trusted_side = self._last.wheel, self._last_side
+        return self._last
+
+    def _filter_wheel(self, previous: float, requested: float, dt: float) -> float:
+        delta = requested - previous
+        if self.cfg.steering_tau > 0:
+            delta *= dt / (self.cfg.steering_tau + dt)
+        if self.cfg.wheel_rate > 0:
+            limit = self.cfg.wheel_rate * dt
+            delta = max(-limit, min(limit, delta))
+        return previous + delta
+
+    def _step(self, lane: LaneResult, dt: float) -> Command:
         cfg = self.cfg
         pending, self._pending_dash = self._pending_dash, None
         self._trusted_time += dt
@@ -293,8 +315,6 @@ class Controller:
             self._speed = min(limit, self._speed + cfg.accel_per_second * dt)
         self._last = Command(wheel, float(np.clip(self._speed, 0, 100)), "drive", target, limit, visible, horizon,
                              self._track_side)
-        if self._trusted_time == 0.0:
-            self._trusted_wheel, self._trusted_side = wheel, self._last_side
         return self._last
 
     # ----------------------------------------------------------------- speed

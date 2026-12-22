@@ -12,7 +12,7 @@
     "corner_speed": 26.0,
     "give_up": 4.0,
     "mode": "center",
-    "controller": {"commit_turn": 0.4, "commit_seconds": 2.0},
+    "controller": {"commit_turn": 0.4, "commit_seconds": 2.0, "steering_tau": 0.035, "wheel_rate": 400.0},
     "max_speed": 100.0,
     "results_prefix": "real"
   }
