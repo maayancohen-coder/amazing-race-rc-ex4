@@ -332,7 +332,12 @@ class Controller:
         # Prefer the far tangent when it spans enough rows. A sideways curve
         # has little vertical reach, so keep the measured near heading too.
         reach = min(1., lane.far_distance / 0.65)
-        bend = near + 0.6 * reach * (far - near)
+        if lane.far_y and lane.far_y >= lane.lookahead_y:
+            # The last measurement is closer than the extrapolated mid point.
+            # Subtracting them as if far were ahead would reverse the tangent.
+            bend = near
+        else:
+            bend = near + 0.6 * reach * (far - near)
         if bend * self._preview < 0 or dt > 0.15:
             self._preview = 0.0
         demand = min(1., self._speed / max(1., cfg.max_speed))

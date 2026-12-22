@@ -79,3 +79,15 @@ def test_preview_anticipates_a_left_bend_before_the_near_line_moves(delay):
     assert exiting.speed <= left.speed + ctl.cfg.accel_per_second * .04
     ctl.step(LaneResult(), .04)
     assert ctl._preview == 0
+
+
+def test_short_view_does_not_subtract_far_point_in_reverse_order():
+    ctl = real_controller()
+    for _ in range(20):
+        ctl.step(view(0), .04)
+    lane = view(.07, -.25)
+    lane.far = -.06
+    lane.far_y, lane.lookahead_y = 565, 475
+    for _ in range(4):
+        cmd = ctl.step(lane, .04)
+    assert cmd.wheel > 50
