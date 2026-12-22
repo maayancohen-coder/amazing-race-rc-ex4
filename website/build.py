@@ -30,6 +30,7 @@ REPO = "https://github.com/maayancohen-coder/amazing-race-rc-ex4"
 DOCS = [("README.md", "overview", "Overview"), ("docs/SRS.md", "srs", "SRS"),
         ("docs/web-app.md", "web-app", "Web app"), ("docs/real-car-setup.md", "real-car", "Real car setup"),
         ("docs/latency.md", "latency", "Latency"), ("docs/turns.md", "turns", "Turns"),
+        ("docs/real-simulator.md", "real-simulator", "Realistic simulator"),
         ("docs/simulation-review.md", "simulation", "Simulator review"),
         ("docs/how-to-add-a-track.md", "tracks", "Add a track")]
 MAX_POINTS = 3000         # telemetry points per race in the site data

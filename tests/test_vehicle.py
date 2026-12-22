@@ -166,7 +166,7 @@ def test_command_line_defaults_come_from_the_profile():
     real = parse_args(["--vehicle", "real"])
     assert real.top_speed == load_profile("real")["top_speed"]
     assert real.compensate is False
-    sim = parse_args(["--track", "oval", "--headless"])
+    sim = parse_args(["--track", "oval", "--headless", "--car", "ideal"])
     assert sim.vehicle == "sim" and sim.compensate is True and sim.mode == "racing"
 
 

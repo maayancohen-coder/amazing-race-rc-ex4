@@ -72,6 +72,17 @@ class ControllerConfig:
                                      # it made the runs less stable - see docs/turns.md)
     understeer_speed: float = 0.75   # wheel at full lock and the line still escaping: corner speed x this
 
+    # STEERING ON THE FLOOR (third turn of results/real_20261222_212314): the car corrected full LEFT just before a
+    # right turn. The rules above steer by positions in the picture; near the car a small error looks huge there.
+    # With floor_reach > 0 and a detector that measures on the floor (DetectorConfig.metric), the wheel comes from the
+    # circle that leads to the point of the middle line this far away, for where the car is NOW (src/ground.py).
+    floor_reach: float = 0.0         # [m]; 0 = off
+    floor_memory: float = 0.15       # the line is lost: follow it as last seen for this distance [m]
+    floor_top: float = 0.16          # speed on a straight [m/s] ...
+    floor_corner: float = 0.06       # ... and at full lock. The throttle for it comes from the measured motor: a fixed
+                                     # Speed % almost stops the car in tight curves
+    floor_delay: float = 0.22        # age of the picture when the wheels react: video 0.19 + program and wheels [s]
+
     # video delay compensation: the picture is `latency` seconds old when it arrives
     latency: float = 0.0             # measured video delay [s] (src/measure_latency.py); 0 = no compensation
     speed_scale: float = 1.2         # car speed at Speed = 100 % [m/s] (to turn the delay into a distance)
@@ -148,6 +159,10 @@ class Controller:
         self.cfg = cfg or ControllerConfig()
         self.memory = memory
         self.camera = camera or CameraGeometry()
+        self.floor = None
+        if self.cfg.floor_reach > 0:
+            from src.ground import FloorSteering
+            self.floor = FloorSteering(self.cfg.floor_reach, self.cfg.floor_delay)
         self.reset()
 
     def reset(self):
@@ -175,9 +190,13 @@ class Controller:
         self._weak_run = 0           # weak readings in a row that agree (weak guide)
         self._weak_look = 0.0        # lookahead of the last weak reading
         self._commit_wheel = 50.0    # ... and the wheel then
+        if self.floor is not None:
+            self.floor.reset()
 
     # ------------------------------------------------------------------ main
     def step(self, lane: LaneResult, dt: float) -> Command:
+        if self.floor is not None:
+            self.floor.moved(self._last.wheel, self._last.speed, dt)
         cmd = self._step(lane, dt)
         if cmd.state in ("drive", "hold", "search"):
             cmd = self._corridor_guard(cmd, lane)
@@ -216,9 +235,18 @@ class Controller:
             # it is smoother and more repeatable from lap to lap than the raw camera signal
             self.memory.update(dt, self._last.speed, (self._last.wheel - 50.0) / 50.0 if seen else None)
         if not seen:
+            remembered = self._from_memory(dt)
+            if remembered is not None:
+                return remembered
             self._note_weak(lane)
             return self._weak_guide(self._lost(dt), dt)
         self._weak_run = 0
+        if self.floor is not None and not lane.path:
+            # only the solid lines (or a single point) are seen: a guess of the middle. The line as it was a moment
+            # ago is better (right after a U-turn the guess turned the wheel full the other way)
+            remembered = self._from_memory(dt)
+            if remembered is not None:
+                return remembered
 
         short_view = lane.source == "dashes" and len(lane.dashes) < cfg.min_view_dashes
         # the line found only from the boundaries is not trusted when it jumps either: on the real mat the edge of
@@ -276,6 +304,10 @@ class Controller:
         self._d_smooth = 0.6 * self._d_smooth + 0.4 * d_error
         predicted = error + cfg.latency * self._d_smooth
         raw = predicted + cfg.k_derivative * d_error
+        if self.floor is not None and lane.path:
+            wheel = self.floor.wheel(lane.path)
+            if wheel is not None:
+                raw = (wheel - 50.0) / 50.0
         steer = float(np.clip(raw, -1.0, 1.0))
         weak = len(lane.dashes) < 3 or lane.confidence < 0.8
         committed = self._commit_dir != 0 and self._commit_time <= cfg.commit_seconds
@@ -308,6 +340,8 @@ class Controller:
         if cfg.min_horizon > 0 and self._visible > 0:
             horizon_limit = self._visible / cfg.min_horizon / cfg.speed_scale * 100.0
             limit = min(limit, max(cfg.corner_speed, horizon_limit))
+        if self.floor is not None and lane.path:
+            limit = self._floor_speed()
         speed_mps = self._speed / 100.0 * cfg.speed_scale
         horizon = visible / speed_mps if speed_mps > 0.02 else 0.0
         if limit < self._speed:
@@ -318,6 +352,28 @@ class Controller:
                              self._track_side)
         if self._trusted_time == 0.0:
             self._trusted_wheel, self._trusted_side = wheel, self._last_side
+        return self._last
+
+    def _floor_speed(self) -> float:
+        """Speed % for this bend: slower in curves, but never so little throttle that the car stands still."""
+        from src.ground import speed_percent
+        cfg = self.cfg
+        hardest = 9.0                                    # full lock [1/m]
+        bend = min(abs(self.floor.bend), hardest)
+        speed = cfg.floor_top + (cfg.floor_corner - cfg.floor_top) * bend / hardest
+        return min(cfg.max_speed, speed_percent(speed, bend, self.floor.link))
+
+    def _from_memory(self, dt: float):
+        """The line is not seen, but it was a moment ago: keep following it as it was (state "hold")."""
+        if self.floor is None:
+            return None
+        wheel = self.floor.wheel_from_memory(self.cfg.floor_memory)
+        if wheel is None:
+            return None
+        self.lost_frames, self.lost_time = 0, 0.0
+        self._wheel_at_loss, self._last_side = wheel, (wheel - 50.0) / 50.0
+        self._speed = min(self._floor_speed(), self._speed + self.cfg.accel_per_second * dt)
+        self._last = Command(wheel, self._speed, "hold", self._target, track_side=float(np.sign(wheel - 50.0)))
         return self._last
 
     # ----------------------------------------------------------------- speed

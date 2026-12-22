@@ -73,11 +73,12 @@ class FisheyeCamera:
     def __init__(self, cfg: CameraConfig):
         self.cfg = cfg
         w, h = cfg.width, cfg.height
-        f = (w / 2) / math.radians(cfg.horizontal_fov / 2)
+        f = cfg.focal * w / 640 if cfg.focal else (w / 2) / math.radians(cfg.horizontal_fov / 2)
+        self.cx, self.cy = w / 2 + cfg.center_x * w / 640, h / 2 + cfg.center_y * w / 640
 
-        u, v = np.meshgrid(np.arange(w) + 0.5 - w / 2, np.arange(h) + 0.5 - h / 2)
+        u, v = np.meshgrid(np.arange(w) + 0.5 - self.cx, np.arange(h) + 0.5 - self.cy)
         r = np.hypot(u, v)
-        theta = r / f
+        theta = self._angle(r / f)
         phi = np.arctan2(v, u)
         xc, yc, zc = np.sin(theta) * np.cos(phi), np.sin(theta) * np.sin(phi), np.cos(theta)
 
@@ -85,6 +86,9 @@ class FisheyeCamera:
         fwd = -yc * math.sin(p) + zc * math.cos(p)
         left = -xc
         up = -yc * math.cos(p) - zc * math.sin(p)
+        if cfg.yaw_left:                       # the camera is turned to the left on the car
+            a = math.radians(cfg.yaw_left)
+            fwd, left = fwd * math.cos(a) - left * math.sin(a), fwd * math.sin(a) + left * math.cos(a)
 
         valid = theta < MAX_THETA
         hits_ground = valid & (up < -1e-6)
@@ -107,6 +111,17 @@ class FisheyeCamera:
         self.focal = f
         self.panorama = make_room_panorama()
         self._rng = np.random.default_rng(cfg.noise_seed)
+        if cfg.tint:
+            self._prepare_real(fwd, left, up)
+
+    def _angle(self, radius):
+        """Angle from the optical axis of a point at this radius (in focal lengths)."""
+        k1, k2 = self.cfg.k1, self.cfg.k2
+        theta = radius
+        if k1 or k2:
+            for _ in range(20):
+                theta = radius / (1 + k1 * theta ** 2 + k2 * theta ** 4)
+        return theta
 
     def project(self, fwd, left, up):
         """Project points given in the car frame (rear axle, meters) to pixels.
@@ -116,6 +131,9 @@ class FisheyeCamera:
         cfg = self.cfg
         fwd = np.asarray(fwd, float) - cfg.forward_offset
         left = np.asarray(left, float)
+        if cfg.yaw_left:
+            a = math.radians(cfg.yaw_left)
+            fwd, left = fwd * math.cos(a) + left * math.sin(a), -fwd * math.sin(a) + left * math.cos(a)
         up = np.asarray(up, float) - cfg.height_above_ground
         p = math.radians(cfg.pitch_down)
         xc = -left
@@ -124,9 +142,9 @@ class FisheyeCamera:
         norm = np.sqrt(xc ** 2 + yc ** 2 + zc ** 2) + 1e-12
         theta = np.arccos(np.clip(zc / norm, -1, 1))
         phi = np.arctan2(yc, xc)
-        r = self.focal * theta
-        u = self.cfg.width / 2 + r * np.cos(phi)
-        v = self.cfg.height / 2 + r * np.sin(phi)
+        r = self.focal * (theta + cfg.k1 * theta ** 3 + cfg.k2 * theta ** 5)
+        u = self.cx + r * np.cos(phi)
+        v = self.cy + r * np.sin(phi)
         return u, v, theta < math.radians(95)
 
     def draw_boxes(self, frame, boxes):
@@ -191,3 +209,76 @@ class FisheyeCamera:
         if noise_std > 0:
             out += self._rng.normal(0, noise_std, out.shape).astype(np.float32)
         return np.clip(out, 0, 255).astype(np.uint8)
+
+    # ------------------------------------------------------------- the real car's picture
+    FAR = 0.45          # ground farther than this is drawn from a small copy of the track: no flicker [m]
+
+    def _prepare_real(self, fwd, left, up):
+        """Precompute what render_real needs: rows with ground, near / far split, the direction of every pixel for the room."""
+        from sim.real_car import tint_map
+        from sim.room import BINS
+        cfg = self.cfg
+        rows = np.flatnonzero(self.ground_mask.any(axis=1))
+        self._ground_top = int(rows[0])
+        distance = np.hypot(self.ground_fwd, self.ground_left)
+        self._near = (self.ground_mask & (distance < self.FAR))[self._ground_top:]
+        near_rows = np.flatnonzero(self._near.any(axis=1))
+        self._near_top = int(near_rows[0])
+        self._tint = tint_map(cfg.width, cfg.height), tint_map(cfg.width, cfg.height, mat=False)
+        flat = np.hypot(fwd, left)
+        self._room_bins = (np.arctan2(left, fwd) / (2 * math.pi) * BINS).astype(np.float32)
+        self._room_tan = (up / flat).astype(np.float32)
+        # panels are at least 20 cm away: their feet never reach the lowest rows of the picture
+        self._room_rows = int(np.flatnonzero(self._room_tan.max(axis=1) > -cfg.height_above_ground / 0.20)[-1]) + 1
+
+    def render_real(self, textures, origin, room, x, y, heading, yaw_rate=0.0, floor_color=(101, 110, 115)):
+        """One picture of the real car's camera. textures: (track, the same track at 1/4 size)."""
+        cfg = self.cfg
+        x0, y1, ppm = origin
+        c, s = math.cos(heading), math.sin(heading)
+        top = self._ground_top
+        fwd, left = self.ground_fwd[top:], self.ground_left[top:]
+        map_x = (x - x0 + fwd * c - left * s).astype(np.float32) * ppm
+        map_y = (y1 - y - fwd * s - left * c).astype(np.float32) * ppm
+        far = cv2.remap(textures[1], (map_x - 1.5) / 4, (map_y - 1.5) / 4, cv2.INTER_LINEAR,
+                        borderMode=cv2.BORDER_CONSTANT, borderValue=floor_color)
+        n = self._near_top
+        near = cv2.remap(textures[0], map_x[n:], map_y[n:], cv2.INTER_LINEAR,
+                         borderMode=cv2.BORDER_CONSTANT, borderValue=floor_color)
+        cv2.copyTo(near, self._near[n:].astype(np.uint8), far[n:])
+
+        frame = np.empty((cfg.height, cfg.width, 3), np.uint8)
+        frame[:] = (196, 200, 196)                      # ceiling
+        ground = self.ground_mask[top:].astype(np.uint8)
+        frame[top:][ground == 0] = floor_color
+        cv2.copyTo(far, ground, frame[top:])
+        camera = (x + cfg.forward_offset * c, y + cfg.forward_offset * s)
+        n = self._room_rows
+        room.render(frame[:n], *camera, heading, cfg.height_above_ground, self._room_bins[:n], self._room_tan[:n])
+        frame = cv2.GaussianBlur(frame, (3, 3), 0)       # a cheap lens: no hard pixel edges
+
+        blur = abs(yaw_rate) * cfg.exposure * self.focal
+        if blur >= 1.5:
+            frame = cv2.blur(frame, (int(round(blur)) | 1, 1))
+        blue, green, red = cv2.split(frame)
+        pink = cv2.compare(red, cv2.add(green, 25), cv2.CMP_GT)
+        colored = cv2.multiply(frame, self._tint[0], dtype=cv2.CV_8U)
+        frame = cv2.multiply(frame, self._tint[1], dtype=cv2.CV_8U)
+        cv2.copyTo(colored, pink, frame)
+        return self.compress(frame)
+
+    def compress(self, frame, broken: bool = False):
+        """Video compression. broken: the first pictures after a WiFi freeze - blocks in the wrong place."""
+        if broken:
+            frame = frame.copy()
+            h, w = frame.shape[:2]
+            for _ in range(60):
+                bw, bh = int(self._rng.integers(2, 8)) * 16, 16
+                bx, by = int(self._rng.integers(0, w - bw)), int(self._rng.integers(0, h // 16)) * 16
+                shift = int(np.clip(bx + self._rng.integers(-40, 41), 0, w - bw))
+                block = frame[by:by + bh, shift:shift + bw].copy()
+                frame[by:by + bh, bx:bx + bw][:block.shape[0]] = block
+        if self.cfg.jpeg_quality:
+            ok, data = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, self.cfg.jpeg_quality])
+            frame = cv2.imdecode(data, cv2.IMREAD_COLOR)
+        return frame

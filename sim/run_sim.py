@@ -23,6 +23,7 @@ import time
 import cv2
 import numpy as np
 
+from sim.config import real_car_config
 from sim.menu import choose_track
 from sim.simulator import Simulator
 from sim.track import STYLES, Track
@@ -110,7 +111,9 @@ def main():
     parser = argparse.ArgumentParser(description="FPV RC car simulator")
     parser.add_argument("--track", choices=Track.available(),
                         help="track name; without it a menu opens to choose the track")
-    parser.add_argument("--style", default="white", choices=sorted(STYLES))
+    parser.add_argument("--style", default=None, choices=sorted(STYLES), help="default: the colors of the track, or white")
+    parser.add_argument("--car", default="real", choices=["real", "ideal"],
+                        help="real = moves and sees like the real car (default), ideal = the simple car (--auto uses it)")
     parser.add_argument("--obstacles", action="store_true", help="place the track's obstacles")
     parser.add_argument("--auto", action="store_true", help="ground-truth autopilot (simulator test only)")
     parser.add_argument("--headless", action="store_true", help="no window (use with --auto)")
@@ -123,11 +126,14 @@ def main():
     if args.track is None:
         if args.headless:
             parser.error("--headless needs --track")
-        choice = choose_track(args.style, args.obstacles)
+        choice = choose_track(args.style or "class_mat", args.obstacles)
         if choice is None:
             return
         args.track, args.style, args.obstacles = choice
-    sim = Simulator(args.track, style=args.style, obstacles=args.obstacles)
+    if args.style is None:
+        args.style = Track.load(args.track).best_style or "white"
+    real_like = args.car == "real" and not args.auto
+    sim = Simulator(args.track, style=args.style, obstacles=args.obstacles, config=real_car_config() if real_like else None)
     frame, state = sim.reset()
     dt = 1.0 / args.fps
     wheel, speed = 50.0, 0.0
@@ -142,6 +148,8 @@ def main():
         loop_start = time.perf_counter()
         if args.auto:
             wheel, speed = ground_truth_autopilot(sim)
+        if real_like:
+            dt = sim.frame_interval()
         frame, state = sim.step(wheel, speed, dt)
         if state.new_violations and args.sound:
             beep()

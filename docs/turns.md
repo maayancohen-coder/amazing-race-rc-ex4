@@ -193,3 +193,27 @@ Simulator check of delay compensation (pink_mat real-car preset with 188 ms dela
 center + commitment): without compensation 2.66 laps/min, 0 violations; with `latency = 0.195`
 2.03 laps/min, 24 violations (chicane 4, serpentine 20). Extrapolating the error by 0.195 s x its derivative
 amplifies the noisy single-dash readings. **Compensation stays off on the real car.**
+
+## The third turn (2026-12-22, runs 21:23 and 21:37)
+
+Real run `real_20261222_212314`: two turns fine, the third (second half of the U-turn) not. What happened:
+14.3 s wheel full LEFT just before the right turn; 15.4-17.3 s full right, but already aimed at the outer line; 17.4 s the
+dash seen from the side was read as a solid line, the line was "lost" and the wheel eased to 76; 18.0 s pieces of the
+outer line were read as the middle line. `real_20261222_213758` failed in the same U-turn.
+
+* **Lines by their real size** (`DetectorConfig.metric`, `src/ground.py`): every line is measured on the floor. Seen from
+  end to end and up to 5.5 cm = a dash; longer = a solid line; wider than a dash = writing. The next dash must be one
+  step (2-9 cm) ahead on the floor, in the direction of this one, and not behind a solid line.
+* **Steering by a circle on the floor** (`floor_reach`): the wheel is the circle from the rear axle to the point of the
+  middle line 14 cm away, for where the car is now, not 0.2 s ago.
+* **Line lost in a curve** (`floor_memory`): the line is followed as it was last seen for 18 cm more.
+* **Enough throttle in curves** (`floor_top`, `floor_corner` in m/s): the Speed % comes from the measured motor. In this mode
+  `corner_speed` is not used while the line is seen; `--top-speed` still is the limit.
+
+Simulator, 5 runs of 75 s, top speed 34: old 1 lap per run (68-75 s) and put back by hand 1-2 times; new 1-2 laps per run
+(28-40 s), never put back. Solid lines are still touched 1-4 times per run. A hard left before the U-turn is rarer, not
+gone (wheel 24-44, once 0; old 0-45). With a car that differs from the measurements: speed -30 / +40 % and steering trim still
+fine; with 15-25 % less steering it sometimes leaves the road.
+
+Tried and removed: averaging the correction with a point twice as far (3 times put back instead of 0).
+**Not driven on the real car yet.** To go back to the old rules: remove `floor_reach` and `metric` from `config/profiles.json`.
