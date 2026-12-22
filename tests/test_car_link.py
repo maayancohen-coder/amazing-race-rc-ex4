@@ -19,7 +19,7 @@ def test_checksum_is_xor_of_bytes_9_10_11():
 def test_wheel_and_speed_mapping():
     cfg = CarLinkConfig(max_speed=100)
     assert to_bytes(50, 0, cfg) == (0x70, 0x80)               # straight on our car (measured)
-    assert to_bytes(100, 0, cfg)[0] == 0xB0 and to_bytes(0, 0, cfg)[0] == 1   # left: whole range (measured)
+    assert to_bytes(100, 0, cfg)[0] == 0xC0 and to_bytes(0, 0, cfg)[0] == 1   # full lock: the measured bytes (#34)
     assert to_bytes(50, 100, cfg)[1] == 0x80 + cfg.throttle_forward_max
     assert to_bytes(50, -100, cfg)[1] == 0x80 - cfg.throttle_reverse_max
     small = to_bytes(50, 1, cfg)[1]
@@ -29,7 +29,7 @@ def test_wheel_and_speed_mapping():
 def test_inverts_and_speed_limit():
     cfg = CarLinkConfig(steer_invert=True, throttle_invert=True, max_speed=30)
     steering, throttle = to_bytes(100, 100, cfg)
-    assert steering == 0x30                                 # inverted steering
+    assert steering == 0x70 - 0x50                          # inverted steering (the right range, mirrored)
     assert throttle < 0x80                                  # inverted throttle
     assert to_bytes(50, 100, CarLinkConfig(max_speed=30)) == to_bytes(50, 30, CarLinkConfig(max_speed=30))
 

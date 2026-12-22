@@ -129,3 +129,66 @@ car are the walls of a corridor; the car may not cross them.**
 
 Simulator (pink_mat real-car preset, 4 tracks x 3 seeds, 3 laps): 2.58 laps/min, 0 violations, the same
 with and without the guard. Oval 16 seeds: pink 16/16, pink_lines 16/16, white 16/16.
+## Audit of the runs 2026-12-21 23:50 and 2026-12-22 00:34, replay check (#34, 2026-12-22)
+
+Both runs used the OLD controller (`racing` mode; PR #31 was not merged yet on the PC).
+
+* **`steer_byte == 1`** is full LEFT lock, not a reset: wheel 0 -> `0x80 - steer_left_range (0x7F)` = 1 (the
+  measured left range, `car_link.py`). Full right is `0x80 + 0x40` = 192. Test: `test_steer_byte_1_is_full_left_not_a_reset`.
+* **`stop` 27 % (00:34)** is the end of the run: after 4 s of search (`give_up`) the car stopped, already OFF
+  the mat, facing the wall (video 16-24 s). It stayed stopped until the run ended (193 frames, all `source=none`).
+  The stop is the safety rule working; the failure is what came before it (next point).
+* **Root cause at 13.4-15.0 s**: one dash in view moved steadily from +0.31 to +0.98 (right). One dash gives
+  confidence 0.38 < `min_confidence` 0.4, so the frames counted as lost, and the search went full LEFT for
+  1.6 s (the last trusted reading had been a weak left one). The car left the mat.
+  Fix: **weak guide** (`weak_frames = 3` in the real profile): weak readings (confidence >= 0.3, dashes) that
+  agree for 3 frames in a row (each step <= `max_jump` 0.35) steer the hold / search toward them,
+  `wheel = 50 + 50 * sign(la) * min(1, max(k_lookahead * |la|, current arc))`, at most corner / search
+  speed, and that time does not count toward give-up. A committed turn (#30) the other way still wins.
+  Three agreeing frames: a random wrong dash that jumps more than 0.35 each frame never passes.
+* **Positive offset bias (+0.17)**: not a calibration error. In drive frames with the line seen, 56 % (00:34)
+  are right turns, and in them offset = +0.50 (the line inside, the car swept outside) with the wheel at full
+  right lock in 106 of 182 frames: the curve is tighter than the car's turning circle (right 2.85 car
+  lengths). Weighted: 0.56 x 0.50 + 0.08 x (-0.47) + 0.37 x (-0.15) = +0.19. The racing line added +0.07 on
+  top (target mean); `center` mode (now the profile) removes that part.
+* **Delay 195 ms and `compensate: False`**: at Speed 25 % (~0.3 m/s) and full right lock (R ~ 0.36 m) the car
+  turns v/R x 0.195 s ~ 9 deg before the picture arrives. In a U-turn the wheel is at full lock anyway, so
+  compensation cannot add turning there; it only matters on the way into the curve. See the simulator check below.
+
+* **Steering center 0x70** (measured 2026-12-22, local work in PR #33): the runs above drove with center
+  0x80, which pulls right. With the new center and the old right range 0x40, full right became 0xB0 instead of
+  the 0xC0 at which the right turning circle (2.85 car lengths) was measured: less turning to the right. Fixed:
+  `steer_right_range = 0x50`, so full right is 0xC0 again (the left side was already kept at byte 1).
+
+**Replay check** (`python -m src.replay results/real_20261222_003435 results/real_20261221_235038`, add
+`--video` for the detector too): open loop - the same pictures, today's decisions (it cannot show where the car
+would have gone instead). `tests/test_replay.py` runs it on the committed telemetry.
+
+| run | metric | recorded | today's profile |
+|---|---|---|---|
+| 00:34 | longest full lock while lost [s] | 4.90 (search) | 0.73 (hold) |
+| 00:34 | wheel at 13.5-15.0 s | 0 (left) | 88-100 (right, toward the dash) |
+| 00:34 | stop frames | 193 | 193 (the car is off the mat: no track in the pictures) |
+| 23:50 | longest full lock while lost [s] | 3.83 (search) | 1.54 (hold) |
+| 23:50 | stop frames | 141 | 115 |
+
+With the video (`--video`: today's detector with the corridor of #32 AND today's controller):
+
+| run | metric | recorded | replay |
+|---|---|---|---|
+| 00:34 | lost_percent | 26.7 | 13.9 |
+| 00:34 | line_lost events / longest loss [s] | 7 / 1.63 | 3 / 0.07 |
+| 00:34 | first stop [s] | 20.7 | 20.2 (both when the car is already off the mat) |
+| 23:50 | lost_percent | 25.6 | 19.3 |
+| 23:50 | line_lost events | 18 | 8 |
+| 23:50 | stop frames | 141 | 119 |
+
+From the telemetry readings alone (no video) `lost_percent` does not go down (30 %): hold frames count as lost,
+and the old detector's readings still lose the line where they did. The longest full lock in DRIVE grows in the
+video replay (5.1 / 6.1 s): open loop, the pictures keep showing the line escaping because the recorded car did
+not turn - in a real drive the car would turn and the line would come back. Only a drive can show that.
+
+Simulator check of delay compensation (pink_mat real-car preset with 188 ms delay, 4 tracks x 3 seeds, 3 laps,
+center + commitment): without compensation 2.66 laps/min, 0 violations; with `latency = 0.195`
+2.03 laps/min, 24 violations (chicane 4, serpentine 20). Extrapolating the error by 0.195 s x its derivative
+amplifies the noisy single-dash readings. **Compensation stays off on the real car.**
