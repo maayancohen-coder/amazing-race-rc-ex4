@@ -97,3 +97,10 @@ def test_wall_between_dashes_blocks_link():
     detector._walls[:, 228] = 1
     first, beyond = (214, 99, 9), (238, 58, 8)
     assert detector._grow_chain(first, [first, beyond]) == [first]
+
+
+def test_flat_chain_does_not_fit_a_singular_polynomial():
+    chain = [(185, 80, 9), (210, 80, 8), (235, 80, 7)]
+    fit, _ = LaneDetector._fit_middle(chain, [], [])
+    assert np.polyval(fit, 0) == 210
+    assert LaneDetector._follow_chain(chain, 90, 34)[1] == 235

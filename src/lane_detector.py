@@ -858,7 +858,7 @@ class LaneDetector:
         if chain:
             xs = np.array([c[0] for c in chain])
             ys = np.array([c[1] for c in chain])
-            fit = np.polyfit(ys, xs, 1) if len(chain) >= 2 else np.array([0.0, xs[0]])
+            fit = np.polyfit(ys, xs, 1) if np.ptp(ys) > 2 else np.array([0.0, xs.mean()])
         else:
             fit = np.array([0.0, W / 2])
         left, right = [], []
@@ -875,7 +875,9 @@ class LaneDetector:
         if len(chain) >= 3:
             ys = np.array([c[1] for c in chain])
             xs = np.array([c[0] for c in chain])
-            deg = 2 if ys.max() - ys.min() > 40 else 1
+            if np.ptp(ys) <= 2:
+                return np.array([0., 0., xs.mean()]), "dashes"
+            deg = 2 if np.ptp(ys) > 40 and len(np.unique(ys)) >= 3 else 1
             fit = np.polyfit(ys, xs, deg)
             return (fit if deg == 2 else np.array([0.0, *fit])), "dashes"
         if len(chain) == 2:
