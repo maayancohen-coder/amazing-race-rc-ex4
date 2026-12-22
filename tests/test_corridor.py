@@ -35,7 +35,9 @@ def test_the_chain_stops_at_a_solid_line():
 
 def test_no_chain_starts_behind_a_solid_line():
     # the car looks at a solid line close in front; the only dashes are behind it (another part of the track)
+    from src.lane_detector import DetectorConfig
     det = detector_with_wall((200, 424), (0, 150), (424, 150))
+    det.cfg = DetectorConfig(corridor_start=True)                    # optional since #36
     dashes = [(212.0, 130.0, 8.0), (212.0, 100.0, 7.0), (212.0, 75.0, 6.0)]
     assert det._chain(dashes, ref_y=185) == []
 
@@ -109,3 +111,17 @@ def test_hud_marks_the_wall_ahead():
     out = draw_hud(frame, lane, Command(wheel=80, speed=20, state="hold", track_side=1.0), {"mode": "real"})
     red = (out[235:260, 300:370, 2] > 200) & (out[235:260, 300:370, 1] < 100) & (out[235:260, 300:370, 0] < 100)
     assert red.sum() > 20
+
+
+def test_corridor_recovers_when_the_car_is_outside():
+    # #36: dashes in view but none reachable inside the corridor for corridor_recover_frames frames -> take them
+    from src.lane_detector import DetectorConfig
+    det = detector_with_wall((200, 424), (0, 170), (424, 170))
+    det.cfg = DetectorConfig(corridor_start=True, corridor_recover_frames=3)
+    det._walled_out = 3
+    walls = det._walls
+    dashes = [(212.0, 130.0, 8.0), (212.0, 100.0, 7.0), (212.0, 75.0, 6.0)]
+    assert det._chain(dashes, ref_y=185) == []                       # the veto itself still works per call
+    det._walls = None                                               # what detect() does after the frames
+    assert len(det._chain(dashes, ref_y=185)) == 3
+    assert walls is not None

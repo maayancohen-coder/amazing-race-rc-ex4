@@ -193,3 +193,25 @@ Simulator check of delay compensation (pink_mat real-car preset with 188 ms dela
 center + commitment): without compensation 2.66 laps/min, 0 violations; with `latency = 0.195`
 2.03 laps/min, 24 violations (chicane 4, serpentine 20). Extrapolating the error by 0.195 s x its derivative
 amplifies the noisy single-dash readings. **Compensation stays off on the real car.**
+
+## Runs 2026-12-22 21:23 and 21:37:58, audit (#36)
+
+* **Delay ~200 ms** = the camera's measured glass-to-glass time (188.3 ms, `results/latency.json`: camera
+  encoder + WiFi + RTSP decoder, already without buffering: `nobuffer`, buffer size 1, 1 decoder thread, which
+  took it from 629 to 188 ms) + frame age (mean 12.9 ms). It is not spent in our program: `delay_ms =
+  camera_delay_ms + frame_age_ms` (`src/vehicle.py`), process time is separate (9.6 ms). Summaries now also
+  log `mean_frame_age_ms`, `wall_close_percent` and `pauses_s`.
+* **WALL**: the guard did not change the wheel in a single frame of 21:23 (replay with and without it); the
+  marker is the HUD only.
+* **Hold** is bounded (`hold_seconds`, then search, then give-up): longest hold 1.34 s in 21:23. The full-lock
+  holds (25-28 s) were toward the track (TRACK arrow right).
+* **Corridor cost**: on 21:37:58, 36-38 s the car was near / over the outer line, the track in view, and the
+  detector took nothing (full left hold 2.7 s). The check of the FIRST link (car -> first dash) was the cause:
+  frames with a line 86.6 -> 73.3 % (21:37:58) and 98.6 -> 83.0 % (21:23). `corridor_start` is now off by
+  default; the links between dashes and the cut of the fitted line at a wall stay. After 8 frames with dashes
+  in view and nothing inside the corridor, the corridor is lifted for that frame (`corridor_recover_frames`).
+* **Speed**: 21:23 went 26 -> 33 % in 0.15 s on the short straight and entered the second right U-turn too fast
+  (left the mat at 16-18 s). Real profile `accel_per_second` 60 -> 25. 21:37:58 (top 28) never passed 28.
+* **Red signs** (start sign): pixels within 6 % of the width around saturated red are not line pixels
+  (`ignore_red`). In 21:23 the line the car followed at 19.5-21.5 s was the far track, not the sign, so this is
+  a safety net, not the fix of that moment.

@@ -66,7 +66,25 @@ class DetectorConfig:
     # reachable from the car WITHOUT crossing a solid line: dashes beyond a solid line belong to another part
     # of the track (the car "cut" toward the far part of a U-turn: real run 2026-12-22 01:29, frames 3100, 4075)
     corridor: bool = True
+    # RED MARKERS (#36): the start sign on the mat is a red disc with a black ring and arrow; its black parts
+    # looked like line pieces and the car drove at it (run 2026-12-22 21:23, 19.5-23.5 s). Red = saturated
+    # (S >= red_saturation, V >= red_value) with a red hue; the mat pink has S ~115-130. The lines next to a red
+    # area (red_margin x width around it) are not track lines.
+    ignore_red: bool = True
+    red_saturation: int = 180
+    red_value: int = 110
+    red_min_area: float = 0.0008     # x ROI area (~40 px at 424 wide): smaller red specks are ignored; the sign 4 m
+                                     # away is ~85 px
+    red_margin: float = 0.06
     wall_width: int = 3              # [px] thickness of a solid line when checking whether a link crosses it
+    # (#36) the corridor is not a veto for ever: when the car is already OUTSIDE the track, the track IS behind a
+    # solid line (run 2026-12-22 21:37:58, 36-38 s: lines in view, nothing taken, full lock for 2.7 s). After
+    # corridor_recover_frames frames in a row with dashes in view but no chain inside the corridor, the chain may
+    # cross solid lines again (a momentary far segment, like run 01:29 frame 4532, is shorter than that).
+    corridor_recover_frames: int = 8
+    corridor_start: bool = False     # also the first link, from the car to the first dash. Off (#36): on the runs
+                                     # 21:23 and 21:37:58 it cut the frames with a line from 98.6 to 83.0 % and 86.6 to
+                                     # 73.3 % (the car near or over a solid line); it only helped in run 01:29 frame 4532
     wall_min_length: float = 0.3     # a solid line is a wall if it reaches the picture's edge or is this long (x width):
                                      # a middle-line dash seen sideways can look like a short solid piece (run 01:29, 3110)
 
@@ -119,6 +137,7 @@ class LaneDetector:
         self._axis = {}           # dash -> (unit vector along it, pointing away from the car, length)
         self._mat_top = None      # top edge of the track surface per column (work coordinates, ROI rows)
         self._walls = None        # the solid lines of this frame as a mask (corridor check, #32)
+        self._walled_out = 0      # frames in a row with dashes in view but none reachable inside the corridor
 
     # ------------------------------------------------------------------ public
     def detect(self, frame: np.ndarray) -> LaneResult:
@@ -148,6 +167,8 @@ class LaneDetector:
             rows = np.arange(mask.shape[0])[:, None]
             mask[rows < self._mat_top[None, :] + cfg.mat_edge_margin] = 0   # above the mat: not our lines
 
+        if cfg.ignore_red:
+            mask = self._drop_red_markers(roi, mask)
         dashes, solids = self._blobs(mask, distance)
         dashes = self._drop_solid_pieces(dashes, solids)
         dashes = self._drop_line_pieces(dashes, solids)
@@ -156,6 +177,13 @@ class LaneDetector:
         ref_y = int(H * cfg.reference_row) - top
         look_y = int(H * cfg.lookahead_row) - top
         chain = self._chain(dashes, ref_y)
+        if self._walls is not None and dashes and not chain:
+            self._walled_out += 1
+            if self._walled_out >= cfg.corridor_recover_frames:
+                self._walls = None                # recover: the car is probably outside the corridor
+                chain = self._chain(dashes, ref_y)
+        else:
+            self._walled_out = 0
 
         left, right = self._split_boundaries(solids, chain, W)
         fit, source = self._fit_middle(chain, left, right)
@@ -543,7 +571,7 @@ class LaneDetector:
         max_jump = W * (0.45 if self._prev_x is None else 0.3)
         car = (W / 2.0, float(self._walls.shape[0] - 1) if self._walls is not None else float(ref_y))   # the camera
         lower = [d for d in dashes if d[1] > ref_y * 0.35 and abs(d[0] - expected_x) <= max_jump
-                 and not self._crosses_wall(car, d)]
+                 and not (self.cfg.corridor_start and self._crosses_wall(car, d))]
         starts = sorted(lower, key=lambda d: abs(d[0] - expected_x) - 0.6 * d[1])[:4]
         best_chain = []
         for start in starts:
@@ -557,7 +585,7 @@ class LaneDetector:
         # dashes that lie across the picture: follow them along their own direction, from the nearest ones
         size = lambda chain: sum(d[2] for d in chain)
         for start in sorted((d for d in dashes if d[1] > ref_y * 0.35 and abs(d[0] - expected_x) <= 0.45 * W
-                             and not self._crosses_wall(car, d)), key=lambda d: -d[2])[:3]:
+                             and not (self.cfg.corridor_start and self._crosses_wall(car, d))), key=lambda d: -d[2])[:3]:
             axis = self._sideways_axis(start)
             if axis is None:
                 continue
@@ -572,6 +600,28 @@ class LaneDetector:
                 if size(chain) > size(best_chain):
                     best_chain = chain
         return best_chain
+
+    def _drop_red_markers(self, roi, mask):
+        """Remove line pixels on and around red markers (signs on the mat are not track lines)."""
+        cfg = self.cfg
+        hsv = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV)
+        h, sat, val = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+        red = ((sat >= cfg.red_saturation) & (val >= cfg.red_value) & ((h >= 170) | (h <= 8))).astype(np.uint8)
+        if red.sum() < cfg.red_min_area * red.size:
+            return mask
+        red = cv2.morphologyEx(red, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))   # no single noisy pixels
+        n, labels, stats, _ = cv2.connectedComponentsWithStats(red)
+        keep = np.zeros_like(red)
+        for i in range(1, n):
+            if stats[i, cv2.CC_STAT_AREA] >= cfg.red_min_area * red.size:
+                keep[labels == i] = 1
+        if not keep.any():
+            return mask
+        k = max(3, int(cfg.red_margin * roi.shape[1]) | 1)
+        near = cv2.dilate(keep, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+        out = mask.copy()
+        out[near > 0] = 0
+        return out
 
     def _wall_mask(self, solids, shape):
         """The solid lines drawn into a mask (work coordinates, ROI rows): the walls of the corridor."""

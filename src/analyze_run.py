@@ -114,6 +114,12 @@ def summarize(rows, events):
         summary["mean_process_ms"] = round(sum(_f(r, "process_ms") for r in rows) / n, 1)
     if "delay_ms" in rows[0]:
         summary["mean_delay_ms"] = round(sum(_f(r, "delay_ms") for r in rows) / n, 0)
+    if rows[0].get("wall_free") not in (None, ""):    # corridor (#32): how often a solid line / mat edge was close ahead
+        summary["wall_close_percent"] = round(100 * sum(1 for r in rows if _f(r, "wall_free", 1) < 0.65) / n, 1)
+    if "frame_age_ms" in rows[0]:                     # delay = measured camera glass-to-glass + frame age (#36)
+        summary["mean_frame_age_ms"] = round(sum(_f(r, "frame_age_ms") for r in rows) / n, 1)
+    times_gap = [b - a for a, b in zip(times, times[1:])]
+    summary["pauses_s"] = round(sum(g for g in times_gap if g > 1.0), 1)   # telemetry gaps (paused / not armed)
     if rows[0].get("lap") not in (None, ""):          # simulator only (the real car has no lap counter yet)
         summary["laps"] = int(_f(rows[-1], "lap"))
     if rows[0].get("mode"):
