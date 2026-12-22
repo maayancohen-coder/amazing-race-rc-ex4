@@ -157,8 +157,9 @@ Both runs used the OLD controller (`racing` mode; PR #31 was not merged yet on t
 
 * **Steering center 0x70** (measured 2026-12-22, local work in PR #33): the runs above drove with center
   0x80, which pulls right. With the new center and the old right range 0x40, full right became 0xB0 instead of
-  the 0xC0 at which the right turning circle (2.85 car lengths) was measured: less turning to the right. Fixed:
-  `steer_right_range = 0x50`, so full right is 0xC0 again (the left side was already kept at byte 1).
+  the 0xC0 at which the right turning circle (2.85 car lengths) was measured: less turning to the right. The run
+  01:29 drove with full right at byte 0xCF (telemetry: wheel 100 -> 207), so `steer_right_range = 0x5F`, the
+  same as that run. Whether 0xCF turns tighter than 0xC0 is not measured yet (turning circle, docs above).
 
 **Replay check** (`python -m src.replay results/real_20261222_003435 results/real_20261221_235038`, add
 `--video` for the detector too): open loop - the same pictures, today's decisions (it cannot show where the car

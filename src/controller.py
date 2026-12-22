@@ -469,7 +469,9 @@ class Controller:
         # search: turn toward where the line was last seen, at search speed
         # (based on the wheel when the line was lost, not on the last search command,
         #  otherwise the turn grows every frame until the wheel is at full lock)
-        if cfg.give_up_seconds and self.lost_time > cfg.give_up_seconds:
+        if cfg.give_up_seconds and self.lost_time > cfg.give_up_seconds and not (cfg.weak_frames and self._weak_run):
+            # (#34) not while a weak dash is in view: run 01:29 stopped at 137.3 s with a dash at +0.33..+0.44 in
+            # view (it had come back 0.2 s before, too short for the weak guide)
             self._speed = 0.0                                    # searched long enough: stop and wait
             self._last = Command(50.0, 0.0, "stop", track_side=self._track_side)
             return self._last

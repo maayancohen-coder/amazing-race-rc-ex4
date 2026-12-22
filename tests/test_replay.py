@@ -19,7 +19,7 @@ DT = 1 / 25
 def test_steer_byte_1_is_full_left_not_a_reset():
     cfg = CarLinkConfig()
     assert to_bytes(0, 20, cfg)[0] == 1                      # full LEFT uses the whole byte range (measured)
-    assert to_bytes(100, 20, cfg)[0] == 0xC0                 # full right: the byte the right circle was measured at
+    assert to_bytes(100, 20, cfg)[0] == 0xCF                 # full right: as in the 01:29 run
     assert to_bytes(50, 20, cfg)[0] == cfg.steer_center      # straight (0x70 measured 2026-12-22)
 
 
@@ -123,3 +123,16 @@ def test_weak_guide_ignores_jumping_readings():
 
 def test_real_profile_turns_the_weak_guide_on():
     assert profile_config().weak_frames == 3
+
+
+def test_no_give_up_while_a_weak_dash_is_in_view():
+    # run 01:29, 137.1 s: the line came back as one weak dash just when the give-up time ran out
+    ctl = Controller(ControllerConfig(weak_frames=3, give_up_seconds=0.5))
+    for _ in range(10):
+        ctl.step(LaneResult(found=True, confidence=1.0, source="dashes", dashes=[(0, 0)] * 4, lookahead=0.1,
+                            offset=0.1, far=0.1), DT)
+    for _ in range(20):
+        ctl.step(LaneResult(found=False), DT)            # 0.8 s blind: past give-up
+    cmds = [ctl.step(weak(0.35 + 0.02 * i), DT) for i in range(6)]
+    assert all(c.state != "stop" and c.speed > 0 for c in cmds)
+    assert cmds[-1].wheel > 50                            # and turns toward it once it is steady
