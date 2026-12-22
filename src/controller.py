@@ -43,6 +43,8 @@ class ControllerConfig:
     k_lookahead: float = 1.1         # steering per unit of lookahead error
     k_offset: float = 0.5            # steering per unit of offset error
     k_derivative: float = 0.04       # damping
+    derivative_min_dt: float = 1 / 30   # [s] the error's rate is taken over at least this (one simulator frame)
+    derivative_max: float = 0.3      # the damping term may move the wheel at most this much (of full lock)
 
     # speed (both sensors)
     max_speed: float = 100.0         # on a straight [%] (simulator; drive_real uses lower defaults)
@@ -269,13 +271,16 @@ class Controller:
         half = self._half_track(lane)
         # the middle line should appear at -target * half (if we want to be right of it, it is on our left)
         error = cfg.k_lookahead * (lane.lookahead + target * half) + cfg.k_offset * (lane.offset + target * half)
-        d_error = 0.0 if self._prev_error is None else (error - self._prev_error) / max(dt, 1e-3)
+        # (#38) frames reach the program in bursts (dt 0.016 .. 0.2 s on the real car): dividing by a tiny dt made
+        # the damping term alone swing the wheel 100 -> 0 (run 22:19, 8.59 s; half of all > 50 jumps in runs
+        # 01:29 / 21:23 / 21:37). The rate is taken over at least derivative_min_dt and its term is bounded.
+        d_error = 0.0 if self._prev_error is None else (error - self._prev_error) / max(dt, cfg.derivative_min_dt)
         self._prev_error = error
         # DELAY: the picture shows where the line was `latency` seconds ago. Predict where it is NOW
         # by continuing its recent change for that long (smoothed, so one noisy frame does not jerk the wheel).
         self._d_smooth = 0.6 * self._d_smooth + 0.4 * d_error
         predicted = error + cfg.latency * self._d_smooth
-        raw = predicted + cfg.k_derivative * d_error
+        raw = predicted + float(np.clip(cfg.k_derivative * d_error, -cfg.derivative_max, cfg.derivative_max))
         steer = float(np.clip(raw, -1.0, 1.0))
         weak = len(lane.dashes) < 3 or lane.confidence < 0.8
         committed = self._commit_dir != 0 and self._commit_time <= cfg.commit_seconds
