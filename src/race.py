@@ -58,6 +58,8 @@ class Race:
         self.mode = vehicle.mode
         self.memory = memory
         self.detector = LaneDetector()
+        if getattr(vehicle, "latency_measured", False):
+            controller_cfg = replace(controller_cfg, preview_delay=vehicle.camera_ms / 1000)
         self.controller = Controller(controller_cfg, memory=memory)
         self.max_speed = max_speed
         self.record = record

@@ -48,6 +48,10 @@ class ControllerConfig:
     derivative_limit: float = 0.2   # normalized fraction of full lock
     wheel_rate: float = 0.0         # wheel percentage points / second, zero disables
 
+    preview_gain: float = 0.0        # normalized image preview, independent of PD compensation
+    preview_delay: float = 0.0       # camera delay [s], replaced by measured value when available
+    left_preview: float = 1.0        # earlier anticipation, not extra steering range
+
     # speed (both sensors)
     max_speed: float = 100.0         # on a straight [%] (simulator; drive_real uses lower defaults)
     corner_speed: float = 55.0       # in the sharpest curve [%] (60 slid off the serpentine once)
@@ -145,6 +149,7 @@ class Controller:
         self.lost_time = 0.0
         self.emergency_stop = False
         self._prev_error = None
+        self._preview = 0.0
         self._source = None
         self._d_smooth = 0.0         # smoothed change of the steering error [1/s]
         self._last = Command()
@@ -196,6 +201,7 @@ class Controller:
             # it is smoother and more repeatable from lap to lap than the raw camera signal
             self.memory.update(dt, self._last.speed, (self._last.wheel - 50.0) / 50.0 if seen else None)
         if not seen:
+            self._preview = 0.0
             return self._lost(dt)
 
         short_view = lane.source == "dashes" and len(lane.dashes) < cfg.min_view_dashes
@@ -248,6 +254,8 @@ class Controller:
         half = self._half_track(lane)
         # the middle line should appear at -target * half (if we want to be right of it, it is on our left)
         error = cfg.k_lookahead * (lane.lookahead + target * half) + cfg.k_offset * (lane.offset + target * half)
+        self._update_preview(lane, dt)
+        error += cfg.preview_gain * self._preview
         continuous = self._prev_error is not None and self._source == lane.source and 0.005 <= dt <= 0.15
         if cfg.derivative_tau > 0:
             if continuous:
@@ -312,6 +320,28 @@ class Controller:
         return self._last
 
     # ----------------------------------------------------------------- speed
+    def _update_preview(self, lane, dt):
+        """Image-space anticipation. Throttle is a command fraction, not velocity."""
+        cfg = self.cfg
+        if (not cfg.preview_gain or lane.source != "dashes" or len(lane.dashes) < 3
+                or lane.confidence < cfg.trusted_confidence or lane.far_distance <= 0):
+            self._preview = 0.0
+            return
+        near = lane.lookahead - lane.offset
+        far = lane.far - lane.lookahead
+        # Prefer the far tangent when it spans enough rows. A sideways curve
+        # has little vertical reach, so keep the measured near heading too.
+        reach = min(1., lane.far_distance / 0.65)
+        bend = near + 0.6 * reach * (far - near)
+        if bend * self._preview < 0 or dt > 0.15:
+            self._preview = 0.0
+        demand = min(1., self._speed / max(1., cfg.max_speed))
+        weight = demand * min(1., (cfg.preview_delay + 0.08) / 0.3)
+        if bend < 0:
+            weight *= cfg.left_preview
+        alpha = dt / (dt + 0.05)
+        self._preview += alpha * (weight * max(-0.5, min(0.5, bend)) - self._preview)
+
     def _allowed(self, bend: float) -> float:
         """Speed allowed in a curve of this bend."""
         cfg = self.cfg
@@ -329,6 +359,8 @@ class Controller:
         far = (cfg.max_speed - (cfg.max_speed - cfg.corner_speed) * sharp
                + cfg.brake_per_meter * max(0.0, far_meters - lag) * 0.3)
         limit = min(cfg.max_speed, near, far)
+        if self._preview:
+            limit = min(limit, self._allowed(1.5 * self._preview))
         if lane.source == "dashes" and len(lane.dashes) < cfg.min_view_dashes:
             # short view: one or two dashes look like a straight line even inside a U-turn
             limit = min(limit, cfg.corner_speed)

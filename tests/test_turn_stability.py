@@ -55,3 +55,27 @@ def test_reacquire_and_reverse_after_a_blind_turn(side):
     for _ in range(4):
         straight = ctl.step(view(0), .04)
     assert abs(straight.wheel - 50) < 2 and ctl._commit_dir == 0
+
+
+@pytest.mark.parametrize("delay", [0, .1, .188, .35])
+def test_preview_anticipates_a_left_bend_before_the_near_line_moves(delay):
+    def approach(side):
+        ctl = real_controller()
+        ctl.cfg.preview_delay = delay
+        for _ in range(25):
+            ctl.step(view(0), .04)
+        lane = view(0)
+        lane.far = .34 * side
+        for _ in range(4):
+            cmd = ctl.step(lane, .04)
+        return cmd, ctl
+    left, ctl = approach(-1)
+    right, _ = approach(1)
+    assert left.wheel < 50 < right.wheel
+    assert left.speed <= right.speed
+    if delay >= .188:
+        assert left.speed < right.speed
+    exiting = ctl.step(view(0), .04)
+    assert exiting.speed <= left.speed + ctl.cfg.accel_per_second * .04
+    ctl.step(LaneResult(), .04)
+    assert ctl._preview == 0

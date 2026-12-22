@@ -13,7 +13,8 @@
     "give_up": 4.0,
     "mode": "center",
     "controller": {"commit_turn": 0.4, "commit_seconds": 2.0,
-                   "derivative_tau": 0.025, "derivative_limit": 0.20, "wheel_rate": 620.0},
+                   "derivative_tau": 0.025, "derivative_limit": 0.20, "wheel_rate": 620.0,
+                   "preview_gain": 0.32, "preview_delay": 0.188, "left_preview": 1.2},
     "max_speed": 100.0,
     "results_prefix": "real"
   }
