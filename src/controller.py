@@ -44,6 +44,10 @@ class ControllerConfig:
     k_offset: float = 0.5            # steering per unit of offset error
     k_derivative: float = 0.04       # damping
 
+    derivative_tau: float = 0.0     # low-pass time constant [s], zero keeps legacy PD
+    derivative_limit: float = 0.2   # normalized fraction of full lock
+    wheel_rate: float = 0.0         # wheel percentage points / second, zero disables
+
     # speed (both sensors)
     max_speed: float = 100.0         # on a straight [%] (simulator; drive_real uses lower defaults)
     corner_speed: float = 55.0       # in the sharpest curve [%] (60 slid off the serpentine once)
@@ -141,6 +145,7 @@ class Controller:
         self.lost_time = 0.0
         self.emergency_stop = False
         self._prev_error = None
+        self._source = None
         self._d_smooth = 0.0         # smoothed change of the steering error [1/s]
         self._last = Command()
         self._speed = 0.0
@@ -162,6 +167,21 @@ class Controller:
 
     # ------------------------------------------------------------------ main
     def step(self, lane: LaneResult, dt: float) -> Command:
+        previous = self._last.wheel
+        cmd = self._command(lane, dt)
+        # Limit steering only, including hold/search transitions. Stops bypass
+        # the limiter and the requested braking is always applied immediately.
+        if self.cfg.wheel_rate > 0 and cmd.state in ("drive", "hold", "search"):
+            change = self.cfg.wheel_rate * min(0.08, max(0, dt))
+            wheel = min(previous + change, max(previous - change, cmd.wheel))
+            self._last = replace(cmd, wheel=wheel)
+            if self._trusted_time == 0:
+                self._trusted_wheel = wheel
+            if self._commit_time == 0:
+                self._commit_wheel = self._last.wheel
+        return self._last
+
+    def _command(self, lane, dt):
         cfg = self.cfg
         self._trusted_time += dt
         self._commit_time += dt
@@ -199,6 +219,7 @@ class Controller:
             # most likely a wrong dash (the far boundary in a U-turn). Keep turning as before
             # (for at most 6 frames: if it is still there, it is real).
             self._held += 1
+            self._prev_error = None
             self._last = Command(self._last.wheel, min(self._speed, cfg.corner_speed), "drive",
                                  self._target, self._last.speed_limit, track_side=self._track_side)
             self._speed = self._last.speed
@@ -227,15 +248,27 @@ class Controller:
         half = self._half_track(lane)
         # the middle line should appear at -target * half (if we want to be right of it, it is on our left)
         error = cfg.k_lookahead * (lane.lookahead + target * half) + cfg.k_offset * (lane.offset + target * half)
-        d_error = 0.0 if self._prev_error is None else (error - self._prev_error) / max(dt, 1e-3)
-        self._prev_error = error
-        # DELAY: the picture shows where the line was `latency` seconds ago. Predict where it is NOW
-        # by continuing its recent change for that long (smoothed, so one noisy frame does not jerk the wheel).
-        self._d_smooth = 0.6 * self._d_smooth + 0.4 * d_error
-        predicted = error + cfg.latency * self._d_smooth
-        raw = predicted + cfg.k_derivative * d_error
+        continuous = self._prev_error is not None and self._source == lane.source and 0.005 <= dt <= 0.15
+        if cfg.derivative_tau > 0:
+            if continuous:
+                alpha = dt / (cfg.derivative_tau + dt)
+                rate = (error - self._prev_error) / dt
+                self._d_smooth += alpha * (rate - self._d_smooth)
+            else:
+                self._d_smooth = 0.0
+            # Bound combined prediction and damping so delay compensation
+            # cannot reintroduce a derivative spike through a second path.
+            correction = (cfg.latency + cfg.k_derivative) * self._d_smooth
+            raw = error + float(np.clip(correction, -cfg.derivative_limit, cfg.derivative_limit))
+        else:
+            rate = 0.0 if self._prev_error is None else (error - self._prev_error) / max(dt, 1e-3)
+            self._d_smooth = 0.6 * self._d_smooth + 0.4 * rate
+            raw = error + cfg.latency * self._d_smooth + cfg.k_derivative * rate
+        self._prev_error, self._source = error, lane.source
         steer = float(np.clip(raw, -1.0, 1.0))
         weak = len(lane.dashes) < 3 or lane.confidence < 0.8
+        if not weak and (abs(error) < 0.12 or error * self._commit_dir < 0):
+            self._commit_dir = 0.0  # clear exit or counter-turn supersedes the previous commitment
         committed = self._commit_dir != 0 and self._commit_time <= cfg.commit_seconds
         if committed and weak and np.sign(steer) == -self._commit_dir and abs(steer) >= cfg.commit_turn:
             # a weak reading wants a hard turn the OTHER way in the middle of a committed turn: keep turning
