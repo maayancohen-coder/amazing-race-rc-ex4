@@ -105,3 +105,27 @@ instead of 94-100. Simulator with the measured real-car steering (pink_mat, 4 tr
 2.61 laps/min, 0 violations (before: 2.60, 0). Faster settings were worse there: top 48 -> 2.12 laps/min
 and 21 violations, corner 28 -> 3 violations. With this car's steering, more laps per minute comes from
 losing the line less, not from a higher top speed.
+
+## Corridor: the solid lines are the limits (#32, 2026-12-22)
+
+Real run `results/real_20261222_012913` (198 s): better, but the car sometimes saw a far part of the track
+(the other side of a U-turn) and cut toward it, over the solid lines. Rule: **the solid lines in front of the
+car are the walls of a corridor; the car may not cross them.**
+
+* **Detector**: the solid lines (pieces that reach the picture's edge or are at least 0.3 x the width; a
+  middle-line dash seen sideways can look like a short solid piece) and the **edge of the mat** form a wall
+  mask. A link of the dash chain - and the first link, from the car to the first dash - may not cross a wall:
+  dashes behind a solid line belong to another part of the track (frame 4532: the dashes on the right were
+  behind the left boundary). The fitted / guessed middle line is cut where it meets a wall.
+* **Wall ahead**: a ray straight ahead from the car gives `wall_free` (0 = wall at the car, 1 = no wall in
+  the picture) and rays at +-20/40/60 deg give `open_side` (where the corridor opens). Both are in the telemetry.
+* **Controller guard** (`wall_guard`, real car 0.65, off in the simulator by default): wall closer than that
+  -> turn to the open side at least `wall_steer` (0.5), harder the closer it is, at most corner speed. Not
+  against a clear reading (3+ dashes) that turns the other way. Frames 3099-3111: one weak dash eased the
+  wheel to 41-70 while the mat edge was straight ahead and the corridor opened to the right; the guard keeps
+  it at 80-82 there.
+* **HUD**: `WALL` marker where the straight-ahead ray meets the wall (red when close) with a chevron to the
+  open side.
+
+Simulator (pink_mat real-car preset, 4 tracks x 3 seeds, 3 laps): 2.58 laps/min, 0 violations, the same
+with and without the guard. Oval 16 seeds: pink 16/16, pink_lines 16/16, white 16/16.

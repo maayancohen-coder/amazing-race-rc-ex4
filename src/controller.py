@@ -102,6 +102,13 @@ class ControllerConfig:
                                      # for a hard turn the other way is not followed: keep the turn (real run
                                      # 2026-12-22 00:34: in the 2nd right U-turn one weak dash on the left turned
                                      # the wheel full LEFT and the search went left while the track was on the right)
+    # CORRIDOR (#32): the solid lines are the limits of the track; the car must not drive over the one in front
+    # of it. When the solid line (or the mat edge) straight ahead is closer than wall_guard (0..1 of the picture
+    # height, 0 = off), turn toward the side where the corridor opens, at least wall_steer, more when closer
+    # (real run 2026-12-22 01:29, frames 3099-3111: weak readings eased the turn and the car drove at the edge)
+    wall_guard: float = 0.0
+    wall_steer: float = 0.5
+    wall_open: float = 0.3           # the corridor must open clearly to one side (|open_side| at least this)
     # where the track is (#30): remembered from trusted frames, used when the line is lost and to check the
     # near sensor against the far one
     side_memory: float = 0.85        # smoothing of the remembered track side per trusted frame (0..1)
@@ -162,6 +169,30 @@ class Controller:
 
     # ------------------------------------------------------------------ main
     def step(self, lane: LaneResult, dt: float) -> Command:
+        cmd = self._step(lane, dt)
+        if cmd.state in ("drive", "hold", "search"):
+            cmd = self._corridor_guard(cmd, lane)
+        self._last = cmd
+        return cmd
+
+    def _corridor_guard(self, cmd: Command, lane: LaneResult) -> Command:
+        """Do not drive over the solid line in front of the car: turn to the open side early enough."""
+        cfg = self.cfg
+        free = getattr(lane, "wall_free", 1.0)
+        side = float(np.sign(getattr(lane, "open_side", 0.0)))
+        if cfg.wall_guard <= 0 or free >= cfg.wall_guard or abs(getattr(lane, "open_side", 0.0)) < cfg.wall_open:
+            return cmd
+        steer = (cmd.wheel - 50.0) / 50.0
+        if abs(steer) >= 0.3 and np.sign(steer) != side:
+            return cmd                            # the line says the other way: a wrong wall is likelier than a wrong line
+        need = min(1.0, cfg.wall_steer + (cfg.wall_guard - free) / cfg.wall_guard)
+        if steer * side >= need:
+            return cmd
+        self._speed = min(self._speed, cfg.corner_speed)        # a turn forced by the wall: not faster than a corner
+        return replace(cmd, wheel=50.0 + 50.0 * side * need, speed=min(cmd.speed, cfg.corner_speed),
+                       track_side=side)
+
+    def _step(self, lane: LaneResult, dt: float) -> Command:
         cfg = self.cfg
         self._trusted_time += dt
         self._commit_time += dt
