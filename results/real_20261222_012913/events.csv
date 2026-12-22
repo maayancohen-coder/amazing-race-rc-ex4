@@ -1,0 +1,112 @@
+time,frame,event,wheel,speed,detail
+5.871,169,line_lost,75,26,"while turning left, lookahead before +0.00"
+9.539,257,stop,50,0,state stop
+16.228,424,line_found,55,2,lost for 10.36 s
+24.239,588,wheel_full,100,24,right for 46 frames (1.96 s)
+27.900,676,wheel_full,100,25,right for 21 frames (0.80 s)
+29.227,709,wheel_full,100,22,right for 25 frames (0.97 s)
+31.238,759,line_lost,91,22,"while turning right, lookahead before -0.10"
+31.399,763,line_found,56,22,lost for 0.16 s
+31.497,766,line_lost,91,22,"while turning straight, lookahead before -0.46"
+31.596,768,line_found,43,22,lost for 0.10 s
+31.628,769,line_lost,91,22,"while turning left, lookahead before -0.20"
+31.673,770,line_found,49,22,lost for 0.04 s
+31.749,772,line_lost,91,22,"while turning right, lookahead before +0.13"
+31.799,773,line_found,67,22,lost for 0.05 s
+32.067,780,line_lost,91,22,"while turning right, lookahead before -0.29"
+32.126,782,line_found,47,23,lost for 0.06 s
+32.207,783,line_lost,91,23,"while turning straight, lookahead before -0.29"
+32.297,786,line_found,53,22,lost for 0.09 s
+32.605,793,line_lost,7,22,"while turning left, lookahead before -0.27"
+32.697,796,line_found,43,22,lost for 0.09 s
+33.130,807,line_lost,19,22,"while turning straight, lookahead before -0.20"
+33.199,808,line_found,46,22,lost for 0.07 s
+33.928,827,line_lost,9,22,"while turning left, lookahead before -0.18"
+33.997,828,line_found,52,22,lost for 0.07 s
+34.267,835,line_lost,9,22,"while turning left, lookahead before -0.18"
+34.295,836,line_found,56,22,lost for 0.03 s
+47.066,1155,wheel_full,100,25,right for 6 frames (0.20 s)
+51.826,1274,wheel_full,100,25,right for 7 frames (0.25 s)
+54.068,1330,wheel_full,100,25,right for 13 frames (0.46 s)
+55.326,1362,wheel_full,100,22,right for 15 frames (0.57 s)
+56.126,1382,line_lost,84,22,"while turning right, lookahead before +0.06"
+56.398,1388,line_found,53,22,lost for 0.27 s
+56.636,1394,line_lost,81,22,"while turning straight, lookahead before -0.01"
+56.666,1395,line_found,49,22,lost for 0.03 s
+56.827,1399,line_lost,100,22,"while turning straight, lookahead before -0.01"
+56.827,1399,wheel_full,100,22,right for 33 frames (2.10 s)
+58.962,1432,line_found,0,22,lost for 2.13 s
+58.962,1432,wheel_full,0,22,left for 10 frames (0.68 s)
+59.794,1443,wheel_full,0,24,left for 11 frames (0.64 s)
+60.604,1455,wheel_full,0,24,left for 9 frames (0.40 s)
+61.066,1465,wheel_full,0,22,left for 27 frames (1.03 s)
+62.198,1493,wheel_full,0,26,left for 15 frames (0.53 s)
+62.827,1509,wheel_full,0,22,left for 5 frames (0.17 s)
+63.278,1520,wheel_full,0,22,left for 10 frames (0.36 s)
+65.025,1564,line_lost,18,23,"while turning left, lookahead before -0.27"
+65.064,1565,line_found,5,25,lost for 0.04 s
+65.094,1566,line_lost,5,25,"while turning left, lookahead before -0.20"
+65.196,1568,line_found,31,23,lost for 0.10 s
+65.326,1572,line_lost,5,24,"while turning left, lookahead before -0.17"
+65.395,1573,line_found,22,24,lost for 0.07 s
+65.695,1581,line_lost,5,26,"while turning left, lookahead before -0.12"
+65.727,1582,line_found,57,22,lost for 0.03 s
+65.898,1586,line_lost,5,23,"while turning straight, lookahead before -0.03"
+65.926,1587,line_found,60,22,lost for 0.03 s
+66.225,1594,wheel_full,0,25,left for 5 frames (0.18 s)
+66.494,1601,line_lost,84,23,"while turning right, lookahead before +0.36"
+66.596,1603,line_found,83,26,lost for 0.10 s
+66.796,1608,line_lost,0,25,"while turning left, lookahead before -0.95"
+66.825,1609,line_found,0,23,lost for 0.03 s
+66.925,1612,line_lost,0,23,"while turning left, lookahead before -0.94"
+66.995,1613,line_found,33,27,lost for 0.07 s
+67.025,1614,wheel_full,0,23,left for 6 frames (0.20 s)
+67.864,1635,wheel_full,0,25,left for 8 frames (0.26 s)
+68.125,1642,line_lost,0,25,"while turning left, lookahead before +0.18"
+68.216,1643,line_found,68,23,lost for 0.09 s
+68.225,1644,line_lost,0,23,"while turning right, lookahead before +0.22"
+68.225,1644,wheel_full,0,23,left for 7 frames (0.24 s)
+68.494,1651,line_found,78,25,lost for 0.27 s
+69.064,1665,wheel_full,100,22,right for 33 frames (1.28 s)
+101.961,2453,wheel_full,100,25,right for 90 frames (4.16 s)
+102.318,2459,line_lost,100,20,"while turning right, lookahead before +0.00"
+106.194,2543,stop,50,0,state stop
+115.522,2777,line_found,61,2,lost for 13.20 s
+129.860,3134,line_lost,100,21,"while turning left, lookahead before +0.00"
+129.860,3134,wheel_full,100,21,right for 74 frames (3.00 s)
+132.903,3208,line_found,3,22,lost for 3.04 s
+132.903,3208,wheel_full,3,22,left for 63 frames (4.21 s)
+133.260,3217,line_lost,0,22,"while turning left, lookahead before +0.94"
+137.137,3271,stop,50,0,state stop
+166.219,3994,line_found,46,2,lost for 32.96 s
+169.819,4083,wheel_full,100,23,right for 5 frames (0.17 s)
+170.058,4089,line_lost,90,21,"while turning right, lookahead before +0.81"
+170.088,4090,line_found,100,23,lost for 0.03 s
+178.119,4290,wheel_full,100,26,right for 7 frames (0.27 s)
+178.492,4299,wheel_full,100,22,right for 8 frames (0.30 s)
+178.918,4310,line_lost,100,22,"while turning left, lookahead before -0.11"
+178.992,4311,line_found,63,24,lost for 0.07 s
+179.059,4313,line_lost,100,24,"while turning straight, lookahead before +0.07"
+179.088,4314,line_found,39,22,lost for 0.03 s
+180.058,4338,wheel_full,100,23,right for 130 frames (5.16 s)
+180.219,4342,line_lost,100,23,"while turning right, lookahead before +0.00"
+182.857,4408,line_found,100,20,lost for 2.64 s
+183.317,4420,line_lost,100,20,"while turning right, lookahead before +0.79"
+183.487,4424,line_found,100,20,lost for 0.17 s
+183.658,4428,line_lost,100,20,"while turning right, lookahead before +0.74"
+183.887,4434,line_found,100,20,lost for 0.23 s
+184.258,4443,line_lost,100,20,"while turning right, lookahead before +0.00"
+185.284,4468,line_found,85,22,lost for 1.03 s
+185.418,4472,line_lost,85,22,"while turning right, lookahead before +0.00"
+186.088,4489,line_found,65,23,lost for 0.67 s
+186.257,4493,line_lost,87,23,"while turning right, lookahead before +0.44"
+186.419,4497,line_found,100,23,lost for 0.16 s
+186.419,4497,wheel_full,100,23,right for 25 frames (0.97 s)
+190.688,4604,wheel_full,0,22,left for 32 frames (1.23 s)
+191.887,4634,line_lost,0,20,"while turning left, lookahead before -0.86"
+192.517,4650,line_found,66,21,lost for 0.63 s
+193.420,4672,line_lost,85,26,"while turning left, lookahead before -0.74"
+193.617,4677,line_found,54,22,lost for 0.20 s
+193.788,4681,line_lost,82,22,"while turning straight, lookahead before -0.13"
+193.817,4682,line_found,37,22,lost for 0.03 s
+194.790,4697,wheel_full,0,26,left for 15 frames (1.09 s)
