@@ -8,7 +8,7 @@ from src.car_link import CarLink, CarLinkConfig, build_packet, to_bytes
 
 def test_stop_packet_matches_the_reference_car():
     # from the course's starting point: stop + center = this exact packet
-    assert build_packet(*to_bytes(50, 0, CarLinkConfig())).hex() == "ca47d500000000006680808000008099"
+    assert build_packet(*to_bytes(50, 0, CarLinkConfig(steer_center=0x80))).hex() == "ca47d500000000006680808000008099"
 
 
 def test_checksum_is_xor_of_bytes_9_10_11():
@@ -18,8 +18,8 @@ def test_checksum_is_xor_of_bytes_9_10_11():
 
 def test_wheel_and_speed_mapping():
     cfg = CarLinkConfig(max_speed=100)
-    assert to_bytes(50, 0, cfg) == (0x80, 0x80)
-    assert to_bytes(100, 0, cfg)[0] == 0xC0 and to_bytes(0, 0, cfg)[0] == 0x80 - 0x7F   # left: whole range (measured)
+    assert to_bytes(50, 0, cfg) == (0x70, 0x80)               # straight on our car (measured)
+    assert to_bytes(100, 0, cfg)[0] == 0xB0 and to_bytes(0, 0, cfg)[0] == 1   # left: whole range (measured)
     assert to_bytes(50, 100, cfg)[1] == 0x80 + cfg.throttle_forward_max
     assert to_bytes(50, -100, cfg)[1] == 0x80 - cfg.throttle_reverse_max
     small = to_bytes(50, 1, cfg)[1]
@@ -29,7 +29,7 @@ def test_wheel_and_speed_mapping():
 def test_inverts_and_speed_limit():
     cfg = CarLinkConfig(steer_invert=True, throttle_invert=True, max_speed=30)
     steering, throttle = to_bytes(100, 100, cfg)
-    assert steering == 0x40                                 # inverted steering
+    assert steering == 0x30                                 # inverted steering
     assert throttle < 0x80                                  # inverted throttle
     assert to_bytes(50, 100, CarLinkConfig(max_speed=30)) == to_bytes(50, 30, CarLinkConfig(max_speed=30))
 
@@ -85,7 +85,7 @@ def test_new_command_is_sent_immediately_not_at_the_next_heartbeat():
 def test_left_and_right_steering_ranges_can_differ():
     """Our car turns less to the left: each side gets its own full-lock byte change."""
     from src.car_link import CarLinkConfig, to_bytes
-    cfg = CarLinkConfig(steer_left_range=0x50, steer_right_range=0x30)
+    cfg = CarLinkConfig(steer_center=0x80, steer_left_range=0x50, steer_right_range=0x30)
     assert to_bytes(0, 0, cfg)[0] == 0x80 - 0x50
     assert to_bytes(100, 0, cfg)[0] == 0x80 + 0x30
     assert to_bytes(50, 0, cfg)[0] == 0x80
@@ -99,7 +99,7 @@ def test_command_line_defaults_reach_the_car():
     parser = argparse.ArgumentParser()
     add_link_args(parser)
     cfg = link_config(parser.parse_args([]))
-    assert cfg.steer_left_range == 0x7F
+    assert cfg.steer_center == 0x70 and cfg.steer_left_range == 0x6F
     assert cfg.steer_right_range == CarLinkConfig.steer_right_range
-    assert to_bytes(0, 0, cfg)[0] == 0x80 - 0x7F
+    assert to_bytes(0, 0, cfg)[0] == 1
     assert link_config(parser.parse_args(["--steer-left", "0x60"])).steer_left_range == 0x60

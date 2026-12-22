@@ -31,6 +31,27 @@ def test_hud_draws_every_state(snapshot, state, mode):
     assert not np.array_equal(out, snapshot.frame.image)
 
 
+@pytest.mark.parametrize("detect", [True, False])
+def test_manual_driving_uses_the_hud_and_shows_the_bytes(snapshot, detect):
+    from src.drive_manual import manual_view
+    lane = snapshot.lane if detect else None                     # None = --no-detect
+    image = snapshot.frame.image
+    a = manual_view(image, lane, snapshot.command, {"steer_byte": 0x6B, "throttle_byte": 0x80})
+    b = manual_view(image, lane, snapshot.command, {"steer_byte": 0x80, "throttle_byte": 0x80})
+    assert a.shape == image.shape and not np.array_equal(a, b)
+
+
+def test_keyboard_simulator_uses_the_hud():
+    from sim.run_sim import hud_view
+    from sim.simulator import Simulator
+    from src.lane_detector import LaneDetector
+    sim = Simulator("oval")
+    sim.reset()
+    frame, _ = sim.step(50, 20, 1 / 30)
+    out = hud_view(sim, frame, LaneDetector().detect(frame), 30.0, 5.0)
+    assert out.shape == frame.shape and not np.array_equal(out, frame)
+
+
 def test_hud_does_not_change_the_input_frame(snapshot):
     before = snapshot.frame.image.copy()
     draw_hud(snapshot.frame.image, snapshot.lane, snapshot.command, snapshot.telemetry)

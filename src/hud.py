@@ -295,6 +295,26 @@ def _own_path(pen, command):
         cv2.line(pen.img, tuple(map(int, a)), tuple(map(int, b)), color, pen.t(), AA)
 
 
+def _wall_marker(pen, lane):
+    """CORRIDOR (#32): where the solid line (or the mat edge) straight ahead is - the limit the car must not
+    cross - with a chevron to the side the corridor opens. Red when close."""
+    point = getattr(lane, "wall_point", None)
+    if not point:
+        return
+    free = getattr(lane, "wall_free", 1.0)
+    x, y = int(point[0]), int(point[1])
+    color = RED if free < 0.65 else AMBER
+    r = pen.p(10)
+    pen.line((x - r, y), (x + r, y), color, pen.p(3))
+    pen.text("WALL", x, y - pen.p(8), 0.32, color, anchor="center")
+    side = getattr(lane, "open_side", 0.0)
+    if abs(side) >= 0.3:
+        d = int(np.sign(side))
+        tip = (x + d * (r + pen.p(14)), y)
+        pen.line((x + d * r, y - pen.p(6)), tip, color, pen.p(2))
+        pen.line((x + d * r, y + pen.p(6)), tip, color, pen.p(2))
+
+
 def _track_arrow(pen, command, state):
     """Line lost: a big arrow to the side where the controller looks for the track."""
     if state not in ("hold", "search"):
@@ -369,6 +389,9 @@ def _chronometer(pen, t):
         best = t.get("best_lap", "")
         rows = [f"LAP {int(_num(t, 'lap')) + 1}", f"T  {_num(t, 'lap_time'):6.2f} s",
                 f"BEST {float(best):5.2f} s" if best != "" else "BEST  --.-- s"]
+    elif t.get("driving_mode") == "manual":          # calibration needs the exact bytes sent to the car
+        rows = [f"STEER 0x{int(_num(t, 'steer_byte')):02X}", f"THR 0x{int(_num(t, 'throttle_byte')):02X}",
+                f"TIME {_num(t, 'race_time'):6.1f} s"]
     else:
         rows = [f"RACE {_num(t, 'race_time'):6.1f} s", f"FRAME {int(_num(t, 'frame'))}", ""]
     pen.shade(x - pen.p(96), y - pen.p(11), x + pen.p(3), y + pen.p(29), 0.45)
@@ -400,6 +423,7 @@ def draw_hud(frame, lane, command, telemetry: dict):
     t = telemetry
     state = getattr(command, "state", "drive")
     _own_path(pen, command)
+    _wall_marker(pen, lane)
     _scene_cues(pen, lane, command)
     _track_arrow(pen, command, state)
     _annunciators(pen, t, state)

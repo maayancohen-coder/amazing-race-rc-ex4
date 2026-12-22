@@ -43,7 +43,7 @@ def test_shoe_on_the_mat_edge_is_not_a_dash():
     _, result = detect(frame)
     assert not any(abs(x - 445) < 25 and y < 235 for x, y in result.dashes)
     # without the new rules it WAS taken as a dash (so this test checks something real)
-    old = DetectorConfig(mat_edge=False, solid_extension=0)
+    old = DetectorConfig(mat_edge=False, solid_extension=0, sideways=False)
     _, before = detect(frame, old)
     assert any(abs(x - 445) < 25 and y < 235 for x, y in before.dashes)
 
@@ -52,6 +52,16 @@ def test_real_dashes_are_still_found():
     frame = cv2.imread(str(DATA / "real_mat_267.jpg"))    # two dashes of the middle line, clearly visible
     _, result = detect(frame)
     assert result.source == "dashes" and len(result.dashes) >= 2 and result.confidence >= 0.6
+
+
+def test_line_across_the_picture_is_followed_to_the_right():
+    # results/real_20261221_235038, video frame 247: a RIGHT curve, the dashes run across the picture. The old
+    # detector linked one dash only and did not see where the line goes.
+    frame = cv2.imread(str(DATA / "real_mat_across.jpg"))
+    _, result = detect(frame)
+    assert result.found and result.confidence >= 0.6 and len(result.dashes) >= 3 and result.lookahead > 0.5
+    _, before = detect(frame, DetectorConfig(sideways=False))
+    assert len(before.dashes) < 3 and before.lookahead < 0.5
 
 
 def synthetic_mat():

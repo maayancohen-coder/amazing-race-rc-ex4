@@ -14,7 +14,8 @@ Keys (click the video window first):
     SPACE          stop (Speed = 0)
     Q / ESC        quit (the car is stopped first)
 
-The window shows the exact bytes sent to the car - useful for calibration (Issue #6).
+The window shows the same HUD as autonomous driving, plus the exact bytes sent to the car
+(bottom right) - useful for calibration (Issue #6).
 """
 
 import argparse
@@ -26,8 +27,10 @@ import cv2
 from sim.ui_keys import ESC, is_arrow, is_key
 from src.car_link import CarLink, CarLinkConfig
 from src.controller import Command
-from src.lane_detector import LaneDetector
-from src.overlay import draw_overlay
+from src.horizon import CameraGeometry, visible_distance
+from src.hud import draw_hud
+from src.lane_detector import LaneDetector, LaneResult
+from src.measure_latency import saved_latency_ms
 from src.recorder import RaceRecorder
 
 
@@ -47,9 +50,9 @@ def add_link_args(parser, record: bool = True, max_speed: float = None):
                              "try 0x60 or 0x7F if the wheels can turn further)")
     hexint = lambda v: int(v, 0)
     parser.add_argument("--steer-center", type=hexint, default=CarLinkConfig.steer_center,
-                        help="steering byte for straight (default 0x80); change it if Wheel 50 does not drive straight")
+                        help="steering byte for straight (default 0x70, measured); change it if Wheel 50 does not drive straight")
     parser.add_argument("--steer-left", type=hexint, default=CarLinkConfig.steer_left_range,
-                        help="byte change for full LEFT lock (default 0x7F: measured, docs/turns.md)")
+                        help="byte change for full LEFT lock (default 0x6F = byte 1, docs/turns.md)")
     parser.add_argument("--steer-right", type=hexint, default=CarLinkConfig.steer_right_range,
                         help="byte change for full RIGHT lock (default: --steer-range)")
     parser.add_argument("--transport", default=CarLinkConfig.transport, choices=["udp", "tcp"],
@@ -70,6 +73,16 @@ def link_config(args) -> CarLinkConfig:
                          decoder_threads=args.decoder_threads)
 
 
+def manual_view(frame, lane, cmd, values: dict):
+    """The aviation HUD (src/hud.py) for manual driving, here and in sim/run_sim.py.
+    lane = None: lane detection is off."""
+    t = {"mode": "real", "driving_mode": "manual", "armed": 1, "speed": cmd.speed, **values}
+    if lane is not None:
+        t.update(confidence=lane.confidence, track_type=lane.track_type,
+                 visible_m=visible_distance(lane, CameraGeometry()))
+    return draw_hud(frame, lane if lane is not None else LaneResult(), cmd, t)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Drive the real car with the keyboard")
     add_link_args(parser)
@@ -80,6 +93,7 @@ def main():
     with CarLink(link_config(args)) as car:
         detector = None if args.no_detect else LaneDetector()
         wheel, speed = 50.0, 0.0
+        camera_ms = saved_latency_ms() or 0.0
         recorder, t0, fps = None, time.monotonic(), 0.0
         print("Connected. Click the video window, then drive with the arrow keys. Q to quit.")
         while True:
@@ -95,13 +109,16 @@ def main():
                 print(f"Recording to {out}/")
 
             car.drive(wheel, speed)
+            start = time.perf_counter()
             lane = detector.detect(frame) if detector else None
+            process_ms = (time.perf_counter() - start) * 1000
             steering_byte, throttle_byte = car.last_bytes
             age_ms = (time.monotonic() - received) * 1000
-            info = [f"bytes: steer 0x{steering_byte:02X}  throttle 0x{throttle_byte:02X}",
-                    f"frame age {age_ms:4.0f} ms   {fps:4.1f} FPS   limit {args.max_speed:.0f}%"]
             cmd = Command(wheel, max(-args.max_speed, min(args.max_speed, speed)), "drive")
-            view = draw_overlay(frame, lane, cmd, info, mode="Manual") if lane else frame
+            view = manual_view(frame, lane, cmd, {
+                "steer_byte": steering_byte, "throttle_byte": throttle_byte, "top_speed": args.max_speed, "fps": fps,
+                "process_ms": process_ms, "delay_ms": camera_ms + age_ms, "race_time": time.monotonic() - t0,
+                "frame": frame_id})
             if recorder:
                 recorder.write(time.monotonic() - t0, frame_id, frame, view, cmd.wheel, cmd.speed,
                                {"steer_byte": steering_byte, "throttle_byte": throttle_byte})

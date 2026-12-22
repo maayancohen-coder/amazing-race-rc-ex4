@@ -27,6 +27,9 @@ from sim.menu import choose_track
 from sim.simulator import Simulator
 from sim.track import STYLES, Track
 from sim.violations import LABELS, beep, draw_alert
+from src.controller import Command
+from src.drive_manual import manual_view
+from src.lane_detector import LaneDetector
 
 
 # Key codes -> actions. Arrow keys work with any keyboard language;
@@ -92,6 +95,17 @@ def telemetry_panel(sim: Simulator, fps: float, height: int) -> np.ndarray:
     return panel
 
 
+def hud_view(sim: Simulator, frame, lane, fps: float, process_ms: float, auto: bool = False):
+    """The same HUD as the real car, with the simulator's lap times, speed and violations."""
+    st = sim.state
+    return manual_view(frame, lane, Command(st.wheel, st.speed, "drive"), {
+        "mode": "sim", "driving_mode": "autopilot" if auto else "manual", "top_speed": 100.0, "fps": fps,
+        "process_ms": process_ms, "delay_ms": process_ms, "frame": st.frame, "speed_mps": st.speed_mps,
+        "true_offset_cm": st.offset * 100, "lap": st.lap, "lap_time": st.lap_time,
+        "best_lap": min(st.lap_times) if st.lap_times else "",
+        "active_violations": "+".join(sorted(sim.violations.active))})
+
+
 def main():
     parser = argparse.ArgumentParser(description="FPV RC car simulator")
     parser.add_argument("--track", choices=Track.available(),
@@ -122,6 +136,7 @@ def main():
         h, w = frame.shape[:2]
         writer = cv2.VideoWriter(args.record, cv2.VideoWriter_fourcc(*"mp4v"), args.fps, (w, h))
 
+    detector = LaneDetector()
     fps, t_last = 0.0, time.perf_counter()
     while True:
         loop_start = time.perf_counter()
@@ -145,7 +160,10 @@ def main():
                 break
             continue
 
-        shown = draw_alert(frame, sim.violations.recent(state.time), state.time)
+        start = time.perf_counter()
+        lane = detector.detect(frame)
+        shown = hud_view(sim, frame, lane, fps, (time.perf_counter() - start) * 1000, args.auto)
+        shown = draw_alert(shown, sim.violations.recent(state.time), state.time)
         view = np.hstack([shown, telemetry_panel(sim, fps, frame.shape[0])])
         cv2.imshow("Amazing Race - simulator", view)
         # wait only for what is left of this frame's time slot, so the loop runs at --fps
@@ -155,6 +173,7 @@ def main():
             break
         if action == "reset":
             frame, state = sim.reset()
+            detector.reset()
             wheel, speed = 50.0, 0.0
         elif action == "faster":
             speed = min(100.0, speed + 10)
