@@ -194,9 +194,12 @@ class Controller:
             self.floor.reset()
 
     # ------------------------------------------------------------------ main
-    def step(self, lane: LaneResult, dt: float) -> Command:
+    def step(self, lane: LaneResult, dt: float, measured_speed: float = None) -> Command:
+        """measured_speed: how fast the car drove in the last two pictures [m/s] (src/speed_meter.py), None = unknown."""
         if self.floor is not None:
             self.floor.moved(self._last.wheel, self._last.speed, dt)
+            if measured_speed is not None:
+                self.floor.measured(measured_speed, dt)
         cmd = self._step(lane, dt)
         if cmd.state in ("drive", "hold", "search"):
             cmd = self._corridor_guard(cmd, lane)
@@ -361,7 +364,7 @@ class Controller:
         hardest = 9.0                                    # full lock [1/m]
         bend = min(abs(self.floor.bend), hardest)
         speed = cfg.floor_top + (cfg.floor_corner - cfg.floor_top) * bend / hardest
-        return min(cfg.max_speed, speed_percent(speed, bend, self.floor.link))
+        return min(cfg.max_speed, speed_percent(speed / self.floor.scale, bend, self.floor.link))
 
     def _from_memory(self, dt: float):
         """The line is not seen, but it was a moment ago: keep following it as it was (state "hold")."""

@@ -14,6 +14,7 @@ from pathlib import Path
 
 from src.controller import Controller
 from src.driving_options import save_if_learned
+from src.speed_meter import SpeedMeter
 from src.lane_detector import LaneDetector
 from src.hud import draw_hud
 from src.overlay import draw_overlay
@@ -29,7 +30,7 @@ TELEMETRY = ["mode", "armed", "wheel", "speed", "state", "track_type", "source",
              "steer_byte", "throttle_byte",
              # simulator ground truth
              "true_offset_cm", "lap", "lap_time", "best_lap", "departures", "collisions", "violation",
-             "active_violations"]
+             "active_violations", "measured_speed", "speed_scale"]
 
 
 def load_profile(mode: str) -> dict:
@@ -59,6 +60,7 @@ class Race:
         self.memory = memory
         self.detector = LaneDetector(detector_cfg)
         self.controller = Controller(controller_cfg, memory=memory)
+        self.speed_meter = SpeedMeter() if self.controller.floor is not None else None
         self.max_speed = max_speed
         self.record = record
         self.results_dir = Path(results_dir)
@@ -125,7 +127,8 @@ class Race:
         self._prev_time = frame.time
 
         lane = self.detector.detect(frame.image)
-        cmd = self.controller.step(lane, dt)
+        measured = self.speed_meter.update(frame.image, dt) if self.speed_meter else None
+        cmd = self.controller.step(lane, dt, measured[0] if measured else None)
         if not self.armed:
             cmd = replace(cmd, speed=0.0, state="e-stop")
         cmd = replace(cmd, speed=max(-self.max_speed, min(self.max_speed, cmd.speed)))
@@ -151,6 +154,8 @@ class Race:
                      "fps": self.fps, "top_speed": self.controller.cfg.max_speed,
                      "corner_speed": self.controller.cfg.corner_speed, "driving_mode": self.controller.cfg.mode,
                      "memory": self.memory.status() if self.memory else "track memory off",
+                     "measured_speed": measured[0] if measured else "",
+                     "speed_scale": self.controller.floor.scale if self.controller.floor else 1.0,
                      "race_time": frame.time, "frame": frame.index,
                      **timing, **self.vehicle.telemetry()}
         info = self._info_lines(telemetry)

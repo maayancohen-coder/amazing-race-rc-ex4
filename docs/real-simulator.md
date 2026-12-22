@@ -91,7 +91,7 @@ python -m src.drive --vehicle sim --track oval --car ideal      # the old, simpl
 
 When the car leaves the mat or stands still for 3 s it is put back on the road a little further on, as we do by hand.
 These moments are counted ("put back"); a good program needs none. `--no-rescue` turns it off.
-Every run has a slightly different battery and steering trim, so compare settings over several seeds, not one run.
+Every run has a different battery (1.0 - 2.5 times the measured motor curve, as seen in the real runs) and steering trim, so compare settings over several seeds, not one run.
 
 **After every real test**: add the run to `--runs` in `compare_sim_real`. If a real number is outside the simulated
 range, something changed in the car, and `sim/real_car.py` has to be measured again. `src/car_link.py` (steering

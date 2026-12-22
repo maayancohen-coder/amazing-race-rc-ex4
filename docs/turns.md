@@ -246,9 +246,33 @@ Tried and removed: averaging the correction with a point twice as far (3 times p
 * `real_20261222_223326`: passed the third turn 3 of 3 times and made one full round (about 12 s).
 * The floor rules accept fewer lines (21:23: a trusted line in 70 % of the frames, the picture rules 88 %, some of them
   wrong lines); the line memory covers the gaps.
-* **Known problem**: the car drove 20-26 cm/s on the straights, about twice what the measured motor curve says (11-12 cm/s).
-  So the line memory and the delay correction move the line too little, and the car runs wide in the U-turns.
-  Next: measure the speed from the picture while driving.
+* In `real_20261222_223326` the car drove 19-25 cm/s, 2.3 - 3 times what the measured motor curve says for that throttle
+  (it was 1.0 - 1.6 times in the older runs). So the line memory and the delay correction moved the line too little, and the
+  car ran wide in the U-turns.
+
+## The real speed, from the picture
+
+`src/speed_meter.py` follows corners of the lines from picture to picture and finds the motion of the car on the floor
+(4 ms per picture; within about 1 cm/s of the slow offline odometry). The driver compares it with the motor curve and learns
+the ratio while driving (`speed_scale` in telemetry.csv, the speed itself is `measured_speed`). The ratio corrects the line
+memory, the delay correction and the throttle, so 16 cm/s on a straight and 6 cm/s at full lock are kept with any battery.
+The top speed is still the upper limit of the throttle.
+
+Simulator, `class_mat`, 60 s runs, top speed 28 ("crossed" = the car went over a line):
+
+| real speed / motor curve | speed measured | lap | crossed per run | put back |
+|---|---|---|---|---|
+| 2.4 (as on 22.12) | no  | 15 - 21 s | 9, 7 | 0, 1 |
+| 2.4 | yes | 27 - 29 s | 1, 4, 1 | 0 |
+| 1.0 | yes | 35 - 40 s | 0, 2, 1 | 0 |
+| 1.7 | yes | 27 - 30 s | 1, 4, 4 | 0 |
+| 3.0 | yes | 22 - 29 s | 1, 2, 2 | 0 |
+
+The price is time: the laps are slower. Faster: `"floor_top"` (straight, m/s) and `"floor_corner"` (full lock) in the
+controller part of `config/profiles.json`; 0.22 / 0.10 gave 19 s laps but 5 - 9 crossings. Also tried and not kept: braking
+earlier for a curve that is coming, and bending the remembered line more.
+
+**Not driven on the real car yet.** Off the mat, on a plain floor, there is little to follow and the measured speed is wrong.
 
 The profile's top speed is 28 now, the speed of these drives. To go back to the old rules: remove `floor_reach`,
 `floor_memory` and `"detector"` from `config/profiles.json`.
