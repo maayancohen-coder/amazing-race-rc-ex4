@@ -47,14 +47,14 @@ class CarLinkConfig:
     control_port: int = 23458
     rtsp_url: str = "rtsp://172.16.11.1/live/ch00_1"
 
-    # steering byte: 0x80 = straight, +-0x40 = full lock
-    steer_center: int = 0x80
+    # steering byte. MEASURED 2026-12-22: our car drives straight at 0x70 (0x80 pulls right, 0x6B left)
+    steer_center: int = 0x70
     steer_range: int = 0x40
     # The two sides may differ (on our car the wheels turn LESS to the left). Set the byte change at
     # which the wheels stop turning further on each side (find it with drive_manual); None = steer_range.
     # MEASURED 2026-12-20 (docs/turns.md): turning circle to the LEFT 6.2 car lengths at 0x40, 5.1 at 0x60,
     # 4.5 at 0x7F; to the RIGHT 2.85 at 0x40. So the left side uses the whole byte range.
-    steer_left_range: int = 0x7F
+    steer_left_range: int = 0x6F      # from 0x70 down to byte 1, the same full-left byte as before
     steer_right_range: int = None
     steer_invert: bool = False        # set True if Wheel > 50 turns the car LEFT
 
