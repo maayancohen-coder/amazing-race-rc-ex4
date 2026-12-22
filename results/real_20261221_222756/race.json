@@ -1,0 +1,12 @@
+{
+  "mode": "real",
+  "car_ip": "172.16.11.1",
+  "rtsp": "rtsp://172.16.11.1/live/ch00_1",
+  "camera_delay_ms": 188.3,
+  "compensate": false,
+  "started": "2026-12-21T22:27:56",
+  "driving_mode": "racing",
+  "top_speed": 40.0,
+  "corner_speed": 26.0,
+  "frames": 1952
+}

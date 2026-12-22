@@ -235,4 +235,9 @@ config/firebase-key.json
 *firebase*adminsdk*.json
 # cloud copy receipt, per race
 results/*/cloud.json
+
+# Files handed over by Claude chats (bundles, drafts) - not part of the project
+Claude outputs/
+
+# GitHub Pages build output
 _site/
