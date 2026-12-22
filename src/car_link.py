@@ -55,7 +55,9 @@ class CarLinkConfig:
     # MEASURED 2026-12-20 (docs/turns.md): turning circle to the LEFT 6.2 car lengths at 0x40, 5.1 at 0x60,
     # 4.5 at 0x7F; to the RIGHT 2.85 at 0x40. So the left side uses the whole byte range.
     steer_left_range: int = 0x6F      # from 0x70 down to byte 1, the same full-left byte as before
-    steer_right_range: int = None
+    steer_right_range: int = 0x5F     # full right at byte 0xCF: what the best real run (2026-12-22 01:29) drove with
+                                      # (telemetry: wheel 100 -> byte 207). 0x40 from the new 0x70 center would be
+                                      # only 0xB0, less than the 0xC0 the right circle (2.85) was measured at (#34)
     steer_invert: bool = False        # set True if Wheel > 50 turns the car LEFT
 
     # throttle byte: 0x80 = stop; above = forward, below = reverse (unless inverted)

@@ -60,6 +60,13 @@ class ControllerConfig:
     min_view_dashes: int = 3         # fewer dashes than this in view: the far sensor cannot see the next
                                      # curve (e.g. the line turns away in a U-turn) -> do not speed up
     min_confidence: float = 0.4      # below this the lane counts as lost
+    # WEAK GUIDE (#34): a single dash gets confidence 0.38 and counts as lost, even when it moves smoothly to one
+    # side frame after frame (real run 2026-12-22 00:34, 13.4-15.0 s: +0.31 -> +0.98 in 1.5 s while the car
+    # searched full LEFT, then left the mat and stopped). When weak readings (confidence >= weak_confidence)
+    # agree for weak_frames frames in a row (each step <= max_jump), the hold / search turns toward them
+    # (k_lookahead x lookahead, at least the hold arc) and the time does not count toward give-up. 0 = off.
+    weak_frames: int = 0
+    weak_confidence: float = 0.3
     min_horizon: float = 0.0         # never drive faster than the visible track allows: at least this many
                                      # seconds of visible middle line ahead [s] (0 = off: in the simulator
                                      # it made the runs less stable - see docs/turns.md)
@@ -165,6 +172,8 @@ class Controller:
         self._track_side = 0.0       # remembered side of the track: <0 left, >0 right
         self._commit_dir = 0.0       # turn commitment: direction of the last confident hard turn (-1 / +1)
         self._commit_time = 1e9      # seconds since that turn
+        self._weak_run = 0           # weak readings in a row that agree (weak guide)
+        self._weak_look = 0.0        # lookahead of the last weak reading
         self._commit_wheel = 50.0    # ... and the wheel then
 
     # ------------------------------------------------------------------ main
@@ -207,7 +216,9 @@ class Controller:
             # it is smoother and more repeatable from lap to lap than the raw camera signal
             self.memory.update(dt, self._last.speed, (self._last.wheel - 50.0) / 50.0 if seen else None)
         if not seen:
-            return self._lost(dt)
+            self._note_weak(lane)
+            return self._weak_guide(self._lost(dt), dt)
+        self._weak_run = 0
 
         short_view = lane.source == "dashes" and len(lane.dashes) < cfg.min_view_dashes
         # the line found only from the boundaries is not trusted when it jumps either: on the real mat the edge of
@@ -379,6 +390,36 @@ class Controller:
         self._target += float(np.clip(goal - self._target, -step, step))
         return self._target
 
+    # --------------------------------------------------------------- weak guide
+    def _note_weak(self, lane: LaneResult):
+        cfg = self.cfg
+        weak = lane.found and lane.source == "dashes" and lane.confidence >= cfg.weak_confidence
+        if not weak:
+            self._weak_run = 0
+            return
+        steady = self._weak_run > 0 and abs(lane.lookahead - self._weak_look) <= cfg.max_jump
+        self._weak_run = self._weak_run + 1 if steady else 1
+        self._weak_look = lane.lookahead
+
+    def _weak_guide(self, cmd: Command, dt: float) -> Command:
+        """Lost, but a weak reading has agreed with itself for a few frames: turn toward it."""
+        cfg = self.cfg
+        look = self._weak_look
+        if (cfg.weak_frames <= 0 or self._weak_run < cfg.weak_frames or cmd.state not in ("hold", "search")
+                or abs(look) < 0.15):
+            return cmd
+        side = float(np.sign(look))
+        committed = self._commit_dir != 0 and self._commit_time <= cfg.commit_seconds + self.lost_time
+        if committed and side != self._commit_dir:
+            return cmd                            # a committed turn the other way wins (#30)
+        held = (cmd.wheel - 50.0) / 50.0 * side   # how hard the hold / search already turns that way
+        wheel = 50.0 + 50.0 * side * min(1.0, max(cfg.k_lookahead * abs(look), held))
+        self.lost_time = max(0.0, self.lost_time - dt)      # the track is in view: do not give up
+        self._last_side = look
+        self._speed = min(self._speed, max(min(cfg.corner_speed, cfg.search_speed), 0.0))
+        self._last = Command(wheel, self._speed, cmd.state if cmd.state == "hold" else "search", track_side=side)
+        return self._last
+
     # --------------------------------------------------------------- lost
     def _lost(self, dt: float) -> Command:
         cfg = self.cfg
@@ -428,7 +469,9 @@ class Controller:
         # search: turn toward where the line was last seen, at search speed
         # (based on the wheel when the line was lost, not on the last search command,
         #  otherwise the turn grows every frame until the wheel is at full lock)
-        if cfg.give_up_seconds and self.lost_time > cfg.give_up_seconds:
+        if cfg.give_up_seconds and self.lost_time > cfg.give_up_seconds and not (cfg.weak_frames and self._weak_run):
+            # (#34) not while a weak dash is in view: run 01:29 stopped at 137.3 s with a dash at +0.33..+0.44 in
+            # view (it had come back 0.2 s before, too short for the weak guide)
             self._speed = 0.0                                    # searched long enough: stop and wait
             self._last = Command(50.0, 0.0, "stop", track_side=self._track_side)
             return self._last
