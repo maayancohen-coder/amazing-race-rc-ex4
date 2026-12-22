@@ -194,6 +194,28 @@ center + commitment): without compensation 2.66 laps/min, 0 violations; with `la
 2.03 laps/min, 24 violations (chicane 4, serpentine 20). Extrapolating the error by 0.195 s x its derivative
 amplifies the noisy single-dash readings. **Compensation stays off on the real car.**
 
+## Runs 2026-12-22 21:23 and 21:37:58, audit (#36)
+
+* **Delay ~200 ms** = the camera's measured glass-to-glass time (188.3 ms, `results/latency.json`: camera
+  encoder + WiFi + RTSP decoder, already without buffering: `nobuffer`, buffer size 1, 1 decoder thread, which
+  took it from 629 to 188 ms) + frame age (mean 12.9 ms). It is not spent in our program: `delay_ms =
+  camera_delay_ms + frame_age_ms` (`src/vehicle.py`), process time is separate (9.6 ms). Summaries now also
+  log `mean_frame_age_ms`, `wall_close_percent` and `pauses_s`.
+* **WALL**: the guard did not change the wheel in a single frame of 21:23 (replay with and without it); the
+  marker is the HUD only.
+* **Hold** is bounded (`hold_seconds`, then search, then give-up): longest hold 1.34 s in 21:23. The full-lock
+  holds (25-28 s) were toward the track (TRACK arrow right).
+* **Corridor cost**: on 21:37:58, 36-38 s the car was near / over the outer line, the track in view, and the
+  detector took nothing (full left hold 2.7 s). The check of the FIRST link (car -> first dash) was the cause:
+  frames with a line 86.6 -> 73.3 % (21:37:58) and 98.6 -> 83.0 % (21:23). `corridor_start` is now off by
+  default; the links between dashes and the cut of the fitted line at a wall stay. After 8 frames with dashes
+  in view and nothing inside the corridor, the corridor is lifted for that frame (`corridor_recover_frames`).
+* **Speed**: 21:23 went 26 -> 33 % in 0.15 s on the short straight and entered the second right U-turn too fast
+  (left the mat at 16-18 s). Real profile `accel_per_second` 60 -> 25. 21:37:58 (top 28) never passed 28.
+* **Red signs** (start sign): pixels within 6 % of the width around saturated red are not line pixels
+  (`ignore_red`). In 21:23 the line the car followed at 19.5-21.5 s was the far track, not the sign, so this is
+  a safety net, not the fix of that moment.
+
 ## The third turn (2026-12-22, runs 21:23 and 21:37)
 
 Real run `real_20261222_212314`: two turns fine, the third (second half of the U-turn) not. What happened:
@@ -216,4 +238,18 @@ gone (wheel 24-44, once 0; old 0-45). With a car that differs from the measureme
 fine; with 15-25 % less steering it sometimes leaves the road.
 
 Tried and removed: averaging the correction with a point twice as far (3 times put back instead of 0).
-**Not driven on the real car yet.** To go back to the old rules: remove `floor_reach` and `metric` from `config/profiles.json`.
+## First drives on the real mat (2026-12-22 22:29 - 22:34, top speed 28)
+
+* `real_20261222_222937`: three full rounds in a row without a hand on the car: 14.0, 13.7 and 13.9 s. In each of them the car
+  left the mat for a moment in the SECOND U-turn (the corner with "2A") and came back by itself, so they are not clean laps.
+  Later it left there and did not come back.
+* `real_20261222_223326`: passed the third turn 3 of 3 times and made one full round (about 12 s).
+* The floor rules accept fewer lines (21:23: a trusted line in 70 % of the frames, the picture rules 88 %, some of them
+  wrong lines); the line memory covers the gaps.
+* **Known problem**: the car drove 20-26 cm/s on the straights, about twice what the measured motor curve says (11-12 cm/s).
+  So the line memory and the delay correction move the line too little, and the car runs wide in the U-turns.
+  Next: measure the speed from the picture while driving.
+
+The profile's top speed is 28 now, the speed of these drives. To go back to the old rules: remove `floor_reach`,
+`floor_memory` and `"detector"` from `config/profiles.json`.
+

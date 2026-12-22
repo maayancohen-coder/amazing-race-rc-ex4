@@ -1,0 +1,8 @@
+time,frame,event,wheel,speed,detail
+0.257,43,line_lost,20,30,"while turning straight, lookahead before +0.00"
+0.289,44,line_found,0,26,lost for 0.03 s
+1.206,58,line_lost,14,26,"while turning left, lookahead before +0.00"
+1.231,59,line_found,26,23,lost for 0.03 s
+1.727,72,line_lost,100,20,"while turning right, lookahead before -0.09"
+1.758,73,line_found,59,21,lost for 0.03 s
+1.993,79,line_lost,100,25,"while turning right, lookahead before +0.00"
