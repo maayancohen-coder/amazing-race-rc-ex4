@@ -123,11 +123,12 @@ function chart(el, runs, opts = {}) {
   canvas.ondblclick = () => { view = [0, tmax]; draw(); };
   addEventListener("resize", draw);
   draw();
-  return { zoom: (t) => { view = [Math.max(0, t - 3), Math.min(tmax, t + 3)]; hover = t; draw(); canvas.scrollIntoView({ block: "center", behavior: "smooth" }); } };
+  return { cursor: (t) => { hover = t; if (t < view[0] || t > view[1]) view = [0, tmax]; draw(); }, onpick: (f) => canvas.addEventListener("click", (e) => f(canvas._inv(px(e)))),
+    zoom: (t) => { view = [Math.max(0, t - 3), Math.min(tmax, t + 3)]; hover = t; draw(); canvas.scrollIntoView({ block: "center", behavior: "smooth" }); } };
 }
 
 // ------------------------------------------------------------------ races list
-const COLS = [["mode", "vehicle"], ["name", "race"], ["started", "started"], ["score", "score"], ["duration_s", "duration s"], ["mean_speed", "mean speed"],
+const COLS = [["video", "video"], ["mode", "vehicle"], ["name", "race"], ["started", "started"], ["score", "score"], ["duration_s", "duration s"], ["mean_speed", "mean speed"],
   ["lost_percent", "line lost %"], ["longest_loss_s", "longest loss s"], ["mean_delay_ms", "delay ms"], ["wheel_full_lock", "full lock"],
   ["violations", "violations"], ["laps", "laps"]];
 
@@ -148,7 +149,7 @@ async function racesPage() {
   document.getElementById("q").oninput = (e) => { query = e.target.value.toLowerCase(); render(); };
   const cmp = document.getElementById("cmp");
   cmp.onclick = () => (location.href = `compare.html?ids=${[...picked].join(",")}`);
-  const val = (r, k) => (k === "name" ? name(r) : ["mode", "started", "score"].includes(k) ? r[k] ?? undefined : r.summary[k]);
+  const val = (r, k) => (k === "name" ? name(r) : ["mode", "started", "score", "video"].includes(k) ? r[k] ?? undefined : r.summary[k]);
   function render() {
     const rows = all.filter((r) => (filter === "all" || r.mode === filter)
       && (!query || `${r.id} ${name(r)} ${(getNote(r.id) || {}).text || ""} ${(getNote(r.id) || {}).tags || ""}`.toLowerCase().includes(query)))
@@ -156,7 +157,7 @@ async function racesPage() {
     const tbl = document.getElementById("tbl");
     tbl.innerHTML = `<tr><th></th>${COLS.map(([k, l]) => `<th class="sort" data-k="${k}">${l}</th>`).join("")}<th>note</th></tr>`
       + rows.map((r) => `<tr class="click" data-id="${esc(r.id)}"><td><input type="checkbox" ${picked.has(r.id) ? "checked" : ""}></td>${COLS.map(([k]) =>
-        `<td>${k === "mode" ? tag(r.mode) : k === "started" ? esc(when(r)) : k === "name" ? esc(name(r)) : esc(fmt(val(r, k), k === "duration_s" ? 1 : 0))}</td>`).join("")}
+        `<td>${k === "mode" ? tag(r.mode) : k === "started" ? esc(when(r)) : k === "name" ? esc(name(r)) : k === "video" ? (r.video ? "▶" : "") : esc(fmt(val(r, k), k === "duration_s" ? 1 : 0))}</td>`).join("")}
         <td>${getNote(r.id) ? "📝" : ""}</td></tr>`).join("");
     tbl.querySelectorAll("th.sort").forEach((th) => th.onclick = () => { dir = sortKey === th.dataset.k ? -dir : -1; sortKey = th.dataset.k; render(); });
     tbl.querySelectorAll("tr.click").forEach((tr) => tr.onclick = (e) => {
@@ -204,6 +205,8 @@ async function racePage() {
   app.innerHTML = `<p><a href="races.html">‹ all races</a></p>
     <h1>${tag(race.mode)} ${esc(name(race))}</h1><p class="hint">${esc(race.id)} · ${esc(when(race))}</p>
     <div class="tiles">${Object.entries(s).map(([k, v]) => `<div class="tile"><div class="k">${esc(k.replace(/_/g, " "))}</div><div class="v">${esc(v)}</div></div>`).join("")}</div>
+    ${race.video ? `<h2>Video</h2><video id="video" class="race-video" controls playsinline muted preload="metadata" src="videos/${encodeURIComponent(id)}.mp4"></video>
+      <p class="vread" id="vread"></p><p class="hint">What the car's camera saw. The upper part is blurred to keep the people in the room private. Click the graph, an event or a hard moment to jump there.</p>` : `<p class="hint">No video of this drive.</p>`}
     ${reportHtml(race.report)}
     <h2>Telemetry</h2><div id="chart"></div>
     <div class="bar"><label class="hint">Compare with</label><select id="other"><option value="">– another drive –</option>
@@ -220,15 +223,31 @@ async function racePage() {
         <a class="btn ghost" href="${REPO}/blob/main/results/${encodeURIComponent(id)}/telemetry.csv">Raw telemetry.csv</a>
         <a class="btn ghost" href="${REPO}/tree/main/results/${encodeURIComponent(id)}">All files on GitHub</a></div>
       ${race.info && Object.keys(race.info).length ? `<details><summary>Race settings</summary><pre><code>${esc(JSON.stringify(race.info, null, 2))}</code></pre></details>` : ""}</div></div>`;
-  document.querySelectorAll("[data-moment]").forEach((li) => li.onclick = () => ch.zoom(+li.dataset.moment - ((race.telemetry.time || [0])[0] || 0)));
+  const t0 = (race.telemetry.time || [0])[0] || 0, video = document.getElementById("video"), ft = race.frame_times || [];
+  // the video has one frame per telemetry row at 25 FPS; the drive itself was slower or faster than that
+  const nearest = (list, t) => { let lo = 0, hi = list.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; list[m] < t ? lo = m + 1 : hi = m; } return lo; };
+  const seek = (t) => { if (video) video.currentTime = (nearest(ft, t + t0) + 0.5) / 25; };
+  const goto = (t) => { ch.zoom(t); seek(t); };
+  if (video) {
+    const show = () => {
+      const t = ft[Math.min(ft.length - 1, Math.floor(video.currentTime * 25))]; if (t === undefined || t === null) return;
+      const tel = race.telemetry, i = nearest(tel.time || [], t), v = (k, u) => (tel[k] ? `${k.replace("_", " ")} <b>${fmt(tel[k][i], 0)}${u}</b>` : "");
+      document.getElementById("vread").innerHTML = [`<b>${fmt(t - t0, 1)} s</b>`, v("wheel", "%"), v("speed", "%"), v("steer_byte", ""), v("throttle_byte", ""), tel.state ? `state <b>${esc(tel.state[i])}</b>` : ""].filter(Boolean).join(" · ");
+      ch.cursor(t - t0);
+    };
+    const tick = () => { show(); if (!video.paused && !video.ended) requestAnimationFrame(tick); };
+    video.onplay = tick; video.onseeked = show; video.onloadedmetadata = show;
+  }
+  document.querySelectorAll("[data-moment]").forEach((li) => li.onclick = () => goto(+li.dataset.moment - t0));
   const pr = document.getElementById("print"); if (pr) pr.onclick = () => print();
   let ch = chart(document.getElementById("chart"), [{ label: name(race), tel: race.telemetry, events: race.events }]);
+  ch.onpick(seek);
   const on = new Set(kinds);
   function renderEvents() {
     const evs = race.events.filter((e) => on.has(e.event));
     document.getElementById("events").innerHTML = `<tr><th>time s</th><th>event</th><th>detail</th></tr>`
       + evs.map((e) => `<tr class="click" data-t="${e.t}"><td>${fmt(e.t, 2)}</td><td>${esc(e.event)}</td><td>${esc(e.detail)}</td></tr>`).join("");
-    document.querySelectorAll("#events tr.click").forEach((tr) => tr.onclick = () => ch.zoom(+tr.dataset.t - ((race.telemetry.time || [0])[0] || 0)));
+    document.querySelectorAll("#events tr.click").forEach((tr) => tr.onclick = () => goto(+tr.dataset.t - t0));
   }
   document.querySelectorAll("[data-e]").forEach((b) => b.onclick = () => { on.has(b.dataset.e) ? on.delete(b.dataset.e) : on.add(b.dataset.e); b.classList.toggle("on"); renderEvents(); });
   renderEvents();
@@ -238,6 +257,7 @@ async function racePage() {
     const runs = [{ label: name(race), tel: race.telemetry, events: race.events }];
     if (e.target.value) { const o = await json(`data/${encodeURIComponent(e.target.value)}.json`); runs.push({ label: `${name(o)} ${when(o)}`, tel: o.telemetry, events: o.events }); }
     ch = chart(document.getElementById("chart"), runs);
+    ch.onpick(seek);
   };
 }
 

@@ -1,0 +1,12 @@
+time,frame,event,wheel,speed,detail
+3.260,61,wheel_full,100,27,right for 9 frames (0.33 s)
+3.435,65,line_lost,100,26,"while turning right, lookahead before +0.00"
+3.619,70,line_found,83,24,lost for 0.18 s
+3.932,77,wheel_full,100,26,right for 6 frames (0.20 s)
+6.021,130,wheel_full,100,24,right for 8 frames (0.31 s)
+6.330,137,line_lost,100,20,"while turning right, lookahead before +0.12"
+6.358,138,line_found,95,20,lost for 0.03 s
+6.389,139,wheel_full,96,21,right for 10 frames (0.37 s)
+6.794,149,wheel_full,2,22,left for 23 frames (0.89 s)
+8.591,194,wheel_full,4,26,left for 6 frames (0.20 s)
+14.861,307,wheel_full,100,30,right for 12 frames (0.63 s)
