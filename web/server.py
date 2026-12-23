@@ -57,7 +57,7 @@ def race_argv(options: dict) -> list:
     """Turn the form on the phone into src.drive options. Only known values pass (no free text)."""
     if not isinstance(options, dict):
         raise ValueError("the race options must be a JSON object")
-    for name in ("vehicle", "mode", "track", "style"):
+    for name in ("vehicle", "mode", "track", "style", "car"):
         if options.get(name) is not None and not isinstance(options[name], str):
             raise ValueError(f"{name} must be text")
     vehicle = options.get("vehicle", "sim")
@@ -70,7 +70,7 @@ def race_argv(options: dict) -> list:
     argv += ["--mode", mode]
     if options.get("record", True):
         argv.append("--record")
-    profile = load_profile(vehicle)
+    profile = load_profile("real" if vehicle == "sim" and options.get("car", "real") != "ideal" else vehicle)
     for key, flag in (("top_speed", "--top-speed"), ("corner_speed", "--corner-speed")):
         if options.get(key) not in (None, ""):
             value = _number(options[key], key)
@@ -85,6 +85,10 @@ def race_argv(options: dict) -> list:
         if style not in STYLES:
             raise ValueError(f"unknown style {style}")
         argv += ["--track", track, "--style", style, "--headless"]
+        car = options.get("car") or "real"
+        if car not in ("real", "ideal"):
+            raise ValueError("car must be real or ideal")
+        argv += ["--car", car]
         if options.get("obstacles"):
             argv.append("--obstacles")
         laps = _number(options.get("laps") or 0, "laps")

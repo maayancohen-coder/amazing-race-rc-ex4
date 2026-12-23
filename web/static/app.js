@@ -10,7 +10,7 @@ const api = async (path, options = {}) => {
 };
 const fmt = (v, d = 1) => (v === null || v === undefined || v === "" || Number.isNaN(+v)) ? "–" : (+v).toFixed(d);
 
-const state = { vehicle: "sim", style: "white", mode: "racing", options: null, status: {}, telemetry: null,
+const state = { vehicle: "sim", style: "class_mat", car: "real", mode: "racing", options: null, status: {}, telemetry: null,
                 history: [], ws: null };
 
 // ------------------------------------------------------------------------------------------- tabs
@@ -35,7 +35,10 @@ function chips(el, values, current, onPick) {
 }
 
 function applyProfile() {
-  const p = state.options.profiles[state.vehicle];
+  // the simulated real car is driven with the real car's own settings
+  const p = state.options.profiles[state.vehicle === "sim" && state.car === "real" ? "real" : state.vehicle];
+  state.mode = p.mode || "racing";
+  chips($("mode"), state.options.driving_modes, state.mode, (v) => (state.mode = v));
   $("top_speed").value = p.top_speed; $("corner_speed").value = p.corner_speed;
   $("top_speed").max = $("corner_speed").max = p.max_speed;
   $("sim-options").classList.toggle("hidden", state.vehicle !== "sim");
@@ -79,7 +82,7 @@ $("cancel-real").addEventListener("click", () => $("real-confirm").classList.add
 $("start").addEventListener("click", async () => {
   const body = { vehicle: state.vehicle, mode: state.mode, record: $("record").checked,
                  top_speed: $("top_speed").value, corner_speed: $("corner_speed").value };
-  if (state.vehicle === "sim") Object.assign(body, { track: $("track").value, style: state.style,
+  if (state.vehicle === "sim") Object.assign(body, { track: $("track").value, style: state.style, car: state.car,
                                                      obstacles: $("obstacles").checked, laps: $("laps").value });
   try {
     $("start").disabled = true;
@@ -329,8 +332,9 @@ $("d-sync").addEventListener("click", async () => {
 (async function init() {
   state.options = await api("/api/options");
   $("track").innerHTML = state.options.tracks.map((t) => `<option>${t}</option>`).join("");
+  if (state.options.tracks.includes("class_mat")) $("track").value = "class_mat";
+  chips($("car"), ["real", "ideal"], state.car, (v) => { state.car = v; applyProfile(); });
   chips($("style"), state.options.styles, state.style, (v) => (state.style = v));
-  chips($("mode"), state.options.driving_modes, state.mode, (v) => (state.mode = v));
   applyProfile();
   connect();
 })();

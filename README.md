@@ -80,7 +80,11 @@ python -m sim.track_editor                                # draw your own track
 python -m pytest                                          # run the tests (pip install pytest)
 ```
 
-Available tracks: `oval`, `wavy`, `chicane`, `serpentine` (U-turns, like the class mat). Styles: `white`, `black`, `pink` (pink sheet, white lines),
+**The simulator copies the real car** (default): lens, motor, steering, video delay, WiFi and room were measured from
+the real runs, and `class_mat` is the real mat in its real size. How, and how close it is:
+[Realistic simulator](docs/real-simulator.md). `--car ideal` gives the simple car of before.
+
+Available tracks: `class_mat` (the real mat), `oval`, `wavy`, `chicane`, `serpentine` (U-turns, like the class mat). Styles: `white`, `black`, `pink` (pink sheet, white lines),
 `pink_lines` (white sheet, pink lines).
 
 **Your own track:** draw it with the mouse in the track editor, or write a JSON file –
@@ -109,6 +113,8 @@ python -m src.process_video data/fpv/4.mp4 --show         # overlay on a real FP
 python -m src.drive --vehicle sim --track wavy --style black   # the car drives itself in the simulator (camera only)
 python -m src.drive --vehicle sim --track oval --laps 2 --record   # -> results/sim_oval_white_<date_time>/
 python -m src.drive --vehicle sim --track oval --laps 2 --seed 3            # same seed = the same run again (camera noise)
+python -m src.drive --vehicle sim --track class_mat        # like the real car on the real mat
+python -m src.compare_sim_real                             # is the simulator still like the real car?
 python -m src.drive --vehicle sim --sound                  # beep on every violation
 python -m src.drive --vehicle sim --track oval --relearn   # forget the saved map and learn the track again
 python -m src.drive --vehicle real --record                # the real car (see docs/real-car-setup.md)

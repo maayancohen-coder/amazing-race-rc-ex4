@@ -8,11 +8,12 @@
     "results_prefix": "sim"
   },
   "real": {
-    "top_speed": 40.0,
+    "top_speed": 28.0,
     "corner_speed": 26.0,
     "give_up": 4.0,
     "mode": "center",
-    "controller": {"commit_turn": 0.4, "commit_seconds": 2.0, "wall_guard": 0.65, "weak_frames": 3, "accel_per_second": 25.0},
+    "controller": {"commit_turn": 0.4, "commit_seconds": 2.0, "wall_guard": 0.65, "weak_frames": 3, "floor_reach": 0.14, "floor_memory": 0.18, "accel_per_second": 25.0},
+    "detector": {"metric": true},
     "max_speed": 100.0,
     "results_prefix": "real"
   }

@@ -27,6 +27,7 @@ from pathlib import Path
 from src.analyze_run import FULL_LOCK, find_events, summarize
 from src.controller import Controller, ControllerConfig
 from src.lane_detector import LaneResult
+from src.speed_meter import SpeedMeter
 
 PROFILES = Path(__file__).resolve().parent.parent / "config" / "profiles.json"
 RESTART_GAP_S = 1.0      # a longer gap between two frames = the run was paused: start the controller again
@@ -65,6 +66,12 @@ def profile_config(race=None, **override) -> ControllerConfig:
     return ControllerConfig(**kw)
 
 
+def detector_config():
+    """Today's real-car detector settings (config/profiles.json, "detector")."""
+    from src.lane_detector import DetectorConfig
+    return DetectorConfig(**json.loads(PROFILES.read_text(encoding="utf-8"))["real"].get("detector", {}))
+
+
 def lane_from_row(row) -> LaneResult:
     """The detector reading as it was saved in telemetry.csv."""
     n = int(_f(row, "n_dashes"))
@@ -74,7 +81,8 @@ def lane_from_row(row) -> LaneResult:
                       dashes=[(0.0, 0.0)] * n)
 
 
-def _video_lanes(run_dir, n_rows):
+def _video_lanes(run_dir, n_rows, detector_cfg=None):
+    """(lane, picture) of every frame, measured again from the saved video."""
     import cv2
     from src.lane_detector import LaneDetector
     video = Path(run_dir) / "original.mp4"
@@ -83,29 +91,31 @@ def _video_lanes(run_dir, n_rows):
     cap = cv2.VideoCapture(str(video))
     if not cap.isOpened():
         raise FileNotFoundError(f"{run_dir}: no original.mp4 or original_360p.mp4")
-    detector = LaneDetector()
+    detector = LaneDetector(detector_cfg or detector_config())
     for _ in range(n_rows):
         ok, frame = cap.read()
         if not ok:
             return
-        yield detector.detect(frame)
+        yield detector.detect(frame), frame
     cap.release()
 
 
-def replay(run_dir, cfg: ControllerConfig = None, video: bool = False):
+def replay(run_dir, cfg: ControllerConfig = None, video: bool = False, detector_cfg=None):
     """Replay one run. Returns (rows, summary): rows like telemetry.csv (time, frame, state, wheel, speed...)."""
     rows, race = load_run(run_dir)
     cfg = cfg or profile_config(race)
-    lanes = _video_lanes(run_dir, len(rows)) if video else (lane_from_row(r) for r in rows)
+    lanes = _video_lanes(run_dir, len(rows), detector_cfg) if video else ((lane_from_row(r), None) for r in rows)
     ctl, out, prev_t = Controller(cfg), [], None
-    for row, lane in zip(rows, lanes):
+    meter = SpeedMeter() if video and cfg.floor_reach > 0 else None
+    for row, (lane, image) in zip(rows, lanes):
         t = _f(row, "time")
         dt = 1 / 30 if prev_t is None else t - prev_t
         if dt > RESTART_GAP_S:
             ctl = Controller(cfg)                 # the run was paused (e.g. 11.7 s gap in 23:50): fresh start
             dt = 1 / 30
         prev_t = t
-        cmd = ctl.step(lane, max(dt, 1e-3))
+        measured = meter.update(image, max(dt, 1e-3)) if meter else None
+        cmd = ctl.step(lane, max(dt, 1e-3), measured[0] if measured else None)
         out.append({"time": f"{t:.4f}", "frame": row.get("frame", ""), "state": cmd.state,
                     "wheel": f"{cmd.wheel:.2f}", "speed": f"{cmd.speed:.2f}", "lookahead": f"{lane.lookahead:.4f}",
                     "confidence": f"{lane.confidence:.4f}", "source": lane.source})

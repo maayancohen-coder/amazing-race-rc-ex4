@@ -77,8 +77,11 @@ def _has_video(run):
 
 @pytest.mark.skipif(not (_has_video(RUN_0034) and _has_video(RUN_2350)), reason="no video for the replay")
 def test_video_replay_loses_the_line_less():
+    # the picture rules (#32-#36), without the floor steering: there a remembered line counts as "hold" = lost
+    from src.lane_detector import DetectorConfig
     for run in (RUN_0034, RUN_2350):
-        rows, m = replay(run, video=True)
+        _, race = load_run(run)
+        rows, m = replay(run, profile_config(race, floor_reach=0.0), video=True, detector_cfg=DetectorConfig())
         rec = recorded_metrics(run)
         assert len(rows) == m["frames"] > 600
         assert m["lost_percent"] < rec["lost_percent"] - 5          # measured: 26.7 -> 13.9, 25.6 -> 19.3

@@ -43,7 +43,7 @@ def test_shoe_on_the_mat_edge_is_not_a_dash():
     _, result = detect(frame)
     assert not any(abs(x - 445) < 25 and y < 235 for x, y in result.dashes)
     # without the new rules it WAS taken as a dash (so this test checks something real)
-    old = DetectorConfig(mat_edge=False, solid_extension=0, sideways=False)
+    old = DetectorConfig(mat_edge=False, solid_extension=0, sideways=False, on_road_check=False)
     _, before = detect(frame, old)
     assert any(abs(x - 445) < 25 and y < 235 for x, y in before.dashes)
 
