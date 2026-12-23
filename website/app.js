@@ -205,12 +205,12 @@ async function racePage() {
   app.innerHTML = `<p><a href="races.html">‹ all races</a></p>
     <h1>${tag(race.mode)} ${esc(name(race))}</h1><p class="hint">${esc(race.id)} · ${esc(when(race))}</p>
     <div class="tiles">${Object.entries(s).map(([k, v]) => `<div class="tile"><div class="k">${esc(k.replace(/_/g, " "))}</div><div class="v">${esc(v)}</div></div>`).join("")}</div>
-    ${race.video ? `<h2>Video</h2><video id="video" class="race-video" controls playsinline muted preload="metadata" src="videos/${encodeURIComponent(id)}.mp4"></video>
-      <p class="vread" id="vread"></p><p class="hint">What the car's camera saw. The upper part is blurred to keep the people in the room private. Click the graph, an event or a hard moment to jump there.</p>` : `<p class="hint">No video of this drive.</p>`}
-    ${reportHtml(race.report)}
-    <h2>Telemetry</h2><div id="chart"></div>
+    ${race.video ? `<h2 id="watch">Video and telemetry</h2><video id="video" class="race-video" controls playsinline muted preload="metadata" src="videos/${encodeURIComponent(id)}.mp4"></video>
+      <p class="vread" id="vread"></p><p class="hint">What the car's camera saw. The upper part is blurred to keep the people in the room private. Click the graph below, an event or a hard moment to jump there.</p>` : `<h2 id="watch">Telemetry</h2><p class="hint">No video of this drive.</p>`}
+<div id="chart"></div>
     <div class="bar"><label class="hint">Compare with</label><select id="other"><option value="">– another drive –</option>
       ${all.filter((r) => r.id !== id).map((r) => `<option value="${esc(r.id)}">${esc(r.mode.toUpperCase())} · ${esc(name(r))} · ${esc(when(r))}</option>`).join("")}</select></div>
+    ${reportHtml(race.report)}
     <div class="grid2"><div><h2>Events (${race.events.length})</h2>
       <div class="bar">${kinds.map((k) => `<button class="chip on" data-e="${esc(k)}">${esc(k)} (${race.events.filter((e) => e.event === k).length})</button>`).join("")}</div>
       <table class="ev" id="events"></table><p class="hint">Click an event to zoom the graph to it.</p></div>
@@ -227,7 +227,7 @@ async function racePage() {
   // the video has one frame per telemetry row at 25 FPS; the drive itself was slower or faster than that
   const nearest = (list, t) => { let lo = 0, hi = list.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; list[m] < t ? lo = m + 1 : hi = m; } return lo; };
   const seek = (t) => { if (video) video.currentTime = (nearest(ft, t + t0) + 0.5) / 25; };
-  const goto = (t) => { ch.zoom(t); seek(t); };
+  const goto = (t) => { ch.zoom(t); seek(t); document.getElementById("watch").scrollIntoView({ block: "start", behavior: "smooth" }); };
   if (video) {
     const show = () => {
       const t = ft[Math.min(ft.length - 1, Math.floor(video.currentTime * 25))]; if (t === undefined || t === null) return;
