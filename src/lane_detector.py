@@ -95,6 +95,10 @@ class DetectorConfig:
     # corridor_recover_frames frames in a row with dashes in view but no chain inside the corridor, the chain may
     # cross solid lines again (a momentary far segment, like run 01:29 frame 4532, is shorter than that).
     corridor_recover_frames: int = 8
+    on_road_check: bool = True       # (#38) dashes need mat above AND below them (see _on_road)
+    on_road_fraction: float = 0.4
+    on_road_reach: int = 45          # [px] only that close below the mat edge (objects stand at the end of the mat);
+                                     # (no found edge: no check - the simulator tracks)
     corridor_start: bool = False     # also the first link, from the car to the first dash. Off (#36): on the runs
                                      # 21:23 and 21:37:58 it cut the frames with a line from 98.6 to 83.0 % and 86.6 to
                                      # 73.3 % (the car near or over a solid line); it only helped in run 01:29 frame 4532
@@ -519,6 +523,10 @@ class LaneDetector:
                     above = ring[: max(1, y - y0)]
                     if above.any() and np.median(distance[y0:y, x0:x1][above]) > self.cfg.max_ring_distance:
                         continue
+                edge_row = self._edge_row(top_edge)
+                if (self.cfg.on_road_check and edge_row is not None and cy - edge_row < self.cfg.on_road_reach
+                        and not self._on_road(distance, mask, x, y, w, h)):
+                    continue
                 dash = (float(cx), float(cy), float(np.sqrt(area)))
                 dashes.append(dash)
                 if self.cfg.sideways:
@@ -834,6 +842,39 @@ class LaneDetector:
         out = mask.copy()
         out[near > 0] = 0
         return out
+
+    def _edge_row(self, top_edge):
+        """The mat edge for the on-road check: this column's, or - where a box hides it (the column then reads
+        as surface up to the top, its dark letters count as line pixels) - the median of the visible edge."""
+        if self._mat_top is None:
+            return None
+        if top_edge is not None and top_edge > 2:
+            return top_edge
+        seen = self._mat_top[self._mat_top > 2]
+        return float(np.median(seen)) if seen.size else None   # no edge anywhere: the simulator's tracks
+
+    def _on_road(self, distance, mask, x, y, w, h) -> bool:
+        """(#38) a middle-line dash lies ON the mat: there is mat right above it and right below it. The dark foot
+        of a box standing on the mat, the letters on the box and the arrow inside a sign have the box / sign
+        around them instead (run 2026-12-22 22:19, 8.3-11.2 s: the car turned to a box at the end of the mat)."""
+        H, W = distance.shape
+        reach = h + 4
+        x0, x1 = max(0, x), min(W, x + w)
+        fractions = []
+        for r0, r1 in ((y - reach, y - 1), (y + h + 1, y + h + reach)):
+            r0, r1 = max(0, r0), min(H, r1)
+            free = mask[r0:r1, x0:x1] == 0 if r1 - r0 >= 2 else np.zeros((0,), bool)
+            if free.sum() < 3:
+                fractions.append(None)            # at the picture's edge, or only other lines: nothing to say
+                continue
+            fractions.append(float((distance[r0:r1, x0:x1][free] < self.cfg.surface_distance).mean()))
+        above, below = fractions
+        f = self.cfg.on_road_fraction
+        if above is not None and above < f / 2:
+            return False                          # clearly no mat above: the foot of an object, letters on a box
+        if above is not None and below is not None and above < f <= below:
+            return False                          # mat below, much less above: the foot of an object
+        return True
 
     def _wall_mask(self, solids, shape):
         """The solid lines drawn into a mask (work coordinates, ROI rows): the walls of the corridor."""
