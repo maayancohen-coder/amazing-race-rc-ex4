@@ -80,6 +80,8 @@ class ControllerConfig:
     # circle that leads to the point of the middle line this far away, for where the car is NOW (src/ground.py).
     floor_reach: float = 0.0         # [m]; 0 = off
     floor_memory: float = 0.15       # the line is lost: follow it as last seen for this distance [m]
+    floor_memory_seconds: float = 0.8   # ... and at most this long (#43: run 22:29 held full left at 28 % for 2 s,
+                                     # the distance is estimated from the motor model and came slowly)
     floor_top: float = 0.16          # speed on a straight [m/s] ...
     floor_corner: float = 0.06       # ... and at full lock. The throttle for it comes from the measured motor: a fixed
                                      # Speed % almost stops the car in tight curves
@@ -190,6 +192,7 @@ class Controller:
         self._commit_dir = 0.0       # turn commitment: direction of the last confident hard turn (-1 / +1)
         self._commit_time = 1e9      # seconds since that turn
         self._weak_run = 0           # weak readings in a row that agree (weak guide)
+        self._memory_time = 0.0      # seconds the floor memory has been followed since the line was last seen
         self._weak_look = 0.0        # lookahead of the last weak reading
         self._commit_wheel = 50.0    # ... and the wheel then
         if self.floor is not None:
@@ -246,6 +249,7 @@ class Controller:
             self._note_weak(lane)
             return self._weak_guide(self._lost(dt), dt)
         self._weak_run = 0
+        self._memory_time = 0.0
         if self.floor is not None and not lane.path:
             # only the solid lines (or a single point) are seen: a guess of the middle. The line as it was a moment
             # ago is better (right after a U-turn the guess turned the wheel full the other way)
@@ -376,8 +380,9 @@ class Controller:
         if self.floor is None:
             return None
         wheel = self.floor.wheel_from_memory(self.cfg.floor_memory)
-        if wheel is None:
-            return None
+        self._memory_time += dt
+        if wheel is None or self._memory_time > self.cfg.floor_memory_seconds:
+            return None                           # (#43) then the ordinary hold / search / give-up with their limits
         self.lost_frames, self.lost_time = 0, 0.0
         self._wheel_at_loss, self._last_side = wheel, (wheel - 50.0) / 50.0
         self._speed = min(self._floor_speed(), self._speed + self.cfg.accel_per_second * dt)
