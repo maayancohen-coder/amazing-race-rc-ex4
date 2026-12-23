@@ -14,6 +14,7 @@ import html
 import json
 import shutil
 import sys
+import time
 from pathlib import Path
 
 import markdown
@@ -34,6 +35,7 @@ DOCS = [("README.md", "overview", "Overview"), ("docs/SRS.md", "srs", "SRS"),
         ("docs/real-simulator.md", "real-simulator", "Realistic simulator"),
         ("docs/simulation-review.md", "simulation", "Simulator review"),
         ("docs/how-to-add-a-track.md", "tracks", "Add a track")]
+VERSION = str(int(time.time()))   # browsers keep old files for a while: a new build gets new names
 MAX_POINTS = 3000         # telemetry points per race in the site data
 NUM_COLUMNS = ["time", "wheel", "speed", "offset", "confidence", "delay_ms", "process_ms", "visible_m", "lap",
                "steer_byte", "throttle_byte"]
@@ -69,7 +71,7 @@ def page(title, body, active, depth=0):
     links = "".join(f'<a href="{up}{href}" class="{"on" if key == active else ""}">{name}</a>' for href, key, name in nav)
     return (f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" '
             f'content="width=device-width,initial-scale=1"><title>{html.escape(title)} – Amazing Race</title>'
-            f'<link rel="stylesheet" href="{up}style.css"></head><body><header><b>AMAZING RACE</b>{links}'
+            f'<link rel="stylesheet" href="{up}style.css?v={VERSION}"></head><body><header><b>AMAZING RACE</b>{links}'
             f'<a href="{REPO}">GitHub ↗</a></header><main>{body}</main>{COPY_JS}</body></html>')
 
 
@@ -126,7 +128,7 @@ def build_races():
         index.append(r)
     index.reverse()                                                        # newest first in the list
     (OUT / "data" / "races.json").write_text(json.dumps(index, separators=(",", ":")), encoding="utf-8")
-    shell = '<div id="app"><p>Loading…</p></div><script src="app.js"></script>'
+    shell = '<div id="app"><p>Loading…</p></div><script src="app.js?v=' + VERSION + '"></script>'
     for name, title in (("races", "Races"), ("race", "Race debrief"), ("compare", "Compare"), ("notes", "Notes")):
         (OUT / f"{name}.html").write_text(page(title, shell, "races" if name == "race" else name), encoding="utf-8")
     return index
