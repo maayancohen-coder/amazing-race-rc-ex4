@@ -71,8 +71,11 @@ def test_2350_stops_less():
     assert replay(RUN_2350)[1]["stop_frames"] < recorded_metrics(RUN_2350)["stop_frames"]
 
 
-@pytest.mark.skipif(not (Path(RUN_0034, "original.mp4").exists() and Path(RUN_2350, "original.mp4").exists()),
-                    reason="videos not in git (run on the PC before a track test)")
+def _has_video(run):
+    return Path(run, "original.mp4").exists() or Path(run, "original_360p.mp4").exists()
+
+
+@pytest.mark.skipif(not (_has_video(RUN_0034) and _has_video(RUN_2350)), reason="no video for the replay")
 def test_video_replay_loses_the_line_less():
     for run in (RUN_0034, RUN_2350):
         rows, m = replay(run, video=True)

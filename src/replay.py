@@ -4,8 +4,8 @@ Two levels:
     controller   the detector readings saved in telemetry.csv (source, confidence, offset, lookahead, heading,
                  far, n_dashes) go through the current Controller with the recorded frame times.
                  Needs only telemetry.csv, which is committed: runs in the test suite.
-    video        original.mp4 goes through the current LaneDetector AND Controller (needs the video, which
-                 is not committed: run it on the PC before a track test).
+    video        original.mp4 goes through the current LaneDetector AND Controller (needs the video: original.mp4
+                 on the PC, or the 640x360 copy original_360p.mp4 that is in git).
 
 OPEN LOOP: the pictures are the ones the car saw while driving with the OLD code, so the replay shows what the
 new code would DECIDE on the same pictures (how often it gives up, how long it holds full lock, how often it
@@ -83,9 +83,12 @@ def lane_from_row(row) -> LaneResult:
 def _video_lanes(run_dir, n_rows):
     import cv2
     from src.lane_detector import LaneDetector
-    cap = cv2.VideoCapture(str(Path(run_dir) / "original.mp4"))
+    video = Path(run_dir) / "original.mp4"
+    if not video.exists():
+        video = Path(run_dir) / "original_360p.mp4"   # the small copy kept in git (the detector works at 424 px)
+    cap = cv2.VideoCapture(str(video))
     if not cap.isOpened():
-        raise FileNotFoundError(f"{run_dir}/original.mp4 not found (the videos are not in git)")
+        raise FileNotFoundError(f"{run_dir}: no original.mp4 or original_360p.mp4")
     detector = LaneDetector(detector_config())
     for _ in range(n_rows):
         ok, frame = cap.read()
