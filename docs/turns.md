@@ -277,3 +277,20 @@ earlier for a curve that is coming, and bending the remembered line more.
 The profile's top speed is 28 now, the speed of these drives. To go back to the old rules: remove `floor_reach`,
 `floor_memory` and `"detector"` from `config/profiles.json`.
 
+## Run 2026-12-22 22:19: turning to the boxes at the end of the mat (#38)
+
+* **8.59 s, wheel 100 -> 0 with the line at +0.16**: the damping term. Frames come in bursts (dt 0.016-0.2 s)
+  and the error's rate was divided by the tiny dt. The rate now uses at least 1/30 s and its term is bounded to
+  0.3 of full lock (`derivative_min_dt`, `derivative_max`). Replay of the telemetry: wheel jumps > 50 per run
+  16 -> 10 (21:23), 8 -> 5 (21:37:58), 60 -> 37 (01:29). That wrong full-left frame had also committed the
+  turn LEFT (#30), so when the line was lost at 9.67 s the search went left, toward the boxes.
+* **8.3-10.4 s, dashes on the foot of a box / the sign**: a dash within 45 px below the mat edge must have mat
+  above it (`on_road_check`, `_on_road`). Where a box hides the edge (the box reads as surface, its letters as
+  line pixels) the median visible edge is used.
+* Replay with the full video: wheel at 8.59 s 48 (was 0), the lost line at 9.67-10.0 s holds RIGHT (100).
+  Frames with a line: 22:19 80.3 -> 78.9 %, 21:23 98.6 -> 94.2 %, 21:37:58 86.7 -> 85.4 %; the frames lost in
+  21:23 and 21:37:58 are all with the car off the mat facing the floor (checked on the video).
+* `FRAME` (HUD, telemetry `frame`) is the camera's frame counter since connecting; the recording starts at the
+  first armed frame (31 in 22:19). Row i of telemetry.csv = frame i of original.mp4 / overlay.mp4: the +31 is
+  a constant offset, not a skew.
+* Delay 199 ms mean = camera glass-to-glass 188 ms + frame age 10.7 ms (summary.json).

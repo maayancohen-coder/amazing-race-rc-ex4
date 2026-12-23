@@ -94,7 +94,7 @@ def test_replay_2219_keeps_turning_right_after_the_turn():
     from src.lane_detector import DetectorConfig
     from src.replay import load_run, replay
     _, race = load_run(run)                  # the picture steering (floor steering, #41, is not open-loop comparable)
-    rows, _ = replay(run, profile_config(race, floor_reach=0.0), video=True, detector=DetectorConfig(metric=False))
+    rows, _ = replay(run, profile_config(race, floor_reach=0.0), video=True, detector_cfg=DetectorConfig(metric=False))
     at = {round(float(r["time"]), 2): r for r in rows}
     assert float(at[8.59]["wheel"]) > 30
     assert all(float(r["wheel"]) >= 90 for r in rows if 9.67 <= float(r["time"]) <= 10.0)
