@@ -16,6 +16,8 @@ import numpy as np
 from sim.real_car import (C, CAMERA_HEIGHT, K, LENS, P, T0, SERVO_TAU, TAU_DOWN, TAU_UP, curvature, steady_speed)
 from src.car_link import CarLinkConfig, to_bytes
 
+SCALE_MIN, SCALE_MAX = 0.5, 3.5               # real speed / speed of the motor curve: never believed outside this
+SCALE_TAU = 0.5                               # how fast that ratio is learned [s]
 MAX_FLOOR = 0.80                              # farther points are too uncertain [m]
 
 
@@ -69,6 +71,8 @@ class FloorSteering:
     def __init__(self, reach: float, delay: float, link: CarLinkConfig = None):
         self.reach, self.delay = reach, delay
         self.link = link or CarLinkConfig()
+        self.scale = 1.0                      # real speed / speed of the motor curve, learned while driving (kept in reset():
+                                              # it is the same battery)
         wheels = np.linspace(0, 100, 201)
         self._wheels = wheels
         self._curves = np.array([curvature(to_bytes(w, 20, self.link)[0]) for w in wheels])
@@ -80,6 +84,8 @@ class FloorSteering:
         self._path = None                     # the last path seen, moved along with the car
         self._blind = 0.0                     # distance driven since it was seen [m]
         self.bend = 0.0                       # curvature of the circle to the target [1/m], + = right
+        self._model = 0.0                     # speed by the motor curve alone [m/s]
+        self._past = []                       # (dt, _model) of the last frames
 
     def moved(self, wheel: float, speed: float, dt: float):
         """Call every frame with the command that was active during the last dt."""
@@ -87,8 +93,12 @@ class FloorSteering:
         steer, throttle = to_bytes(wheel, speed, self.link)
         self._curve += (curvature(steer) - self._curve) * (1 - math.exp(-dt / SERVO_TAU))
         goal = steady_speed(throttle - self.link.throttle_stop, self._curve)
-        tau = TAU_UP if goal > self._speed else TAU_DOWN
-        self._speed += (goal - self._speed) * (1 - math.exp(-dt / tau))
+        tau = TAU_UP if goal > self._model else TAU_DOWN
+        self._model += (goal - self._model) * (1 - math.exp(-dt / tau))
+        self._past.append((dt, self._model))
+        while len(self._past) > 1 and sum(m[0] for m in self._past[1:]) >= self.delay:
+            self._past.pop(0)
+        self._speed = self._model * self.scale
         distance = self._speed * dt
         self._moves.append((dt, distance, distance * self._curve))
         if self._path is not None:
@@ -96,6 +106,15 @@ class FloorSteering:
             self._blind += distance
         while len(self._moves) > 1 and sum(m[0] for m in self._moves[1:]) >= self.delay:
             self._moves.pop(0)
+
+    def measured(self, speed: float, dt: float):
+        """The speed seen in the picture (src/speed_meter.py). The picture is `delay` old, so it is compared with what
+        the motor curve said then. Battery, dust and seams change the ratio, so it is learned all the time."""
+        model = self._past[0][1] if self._past else 0.0
+        if model < 0.015 or not -0.05 < speed < 1.5:                  # standing or starting: says nothing
+            return
+        ratio = min(max(speed / model, SCALE_MIN), SCALE_MAX)
+        self.scale += (ratio - self.scale) * (1 - math.exp(-min(dt, 0.2) / SCALE_TAU))
 
     def path_now(self, path):
         """The path (camera points of an old picture) seen from where the car is now."""

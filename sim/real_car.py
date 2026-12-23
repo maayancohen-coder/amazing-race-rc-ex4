@@ -40,6 +40,8 @@ def curvature(steer_byte: float) -> float:
 K, T0, C, P = 0.0001863, 8.35, 0.388, 2.571
 MEASURED_THROTTLE = 28.0         # highest throttle ever recorded; above it the line is continued straight ...
 TOP_SPEED = 1.2                  # ... up to this [m/s] (a guess: never measured)
+BATTERY = (1.0, 2.5)             # real speed / this curve: 1.0 - 1.6 in the runs it was measured on, 2.3 - 3.0 in
+                                 # real_20261222_223326 (src/speed_meter.py). Every simulated run gets its own.
 TAU_UP, TAU_DOWN = 0.32, 0.40    # how fast the speed follows [s]
 ACTUATION_DELAY = 0.03           # command sent -> wheels and motor start to react [s]
 SERVO_TAU = 0.05                 # how fast the front wheels turn [s]
@@ -113,7 +115,7 @@ class RealCarMotion:
         self.rng = rng if rng is not None else np.random.default_rng()
         self.vary = vary
         # no two real runs are the same: battery level (speed) and steering trim change from run to run
-        self.battery = float(np.clip(self.rng.normal(1.0, 0.10), 0.75, 1.25)) if vary else 1.0
+        self.battery = float(self.rng.uniform(*BATTERY)) if vary else 1.0
         self.trim = float(np.clip(self.rng.normal(0.0, 1.5), -3, 3)) if vary else 0.0
         self.grip_noise = 0.0
         self.curve = 0.0

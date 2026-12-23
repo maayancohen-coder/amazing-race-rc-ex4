@@ -52,12 +52,14 @@ def simulate(job):
     from src.controller import Controller, ControllerConfig
     from src.lane_detector import LaneDetector
     from src.replay import detector_config, profile_config
+    from src.speed_meter import SpeedMeter
     from src.track_memory import TrackMemory
     from src.vehicle import SimOptions, SimVehicle
     vehicle = SimVehicle(SimOptions(track=track, style="class_mat", car="real", seed=seed, seconds=seconds, compensate=False))
     cfg = profile_config(None, **settings) if settings else profile_config()
     assert isinstance(cfg, ControllerConfig)
     detector, controller = LaneDetector(detector_config()), Controller(cfg, memory=TrackMemory(track))
+    meter = SpeedMeter() if cfg.floor_reach > 0 else None
     rows, previous, speeds = [], None, []
     while not vehicle.finished():
         frame = vehicle.read()
@@ -65,7 +67,9 @@ def simulate(job):
             controller.reset()
             detector.reset()
         lane = detector.detect(frame.image)
-        cmd = controller.step(lane, 0.04 if previous is None else max(1e-3, frame.time - previous))
+        dt = 0.04 if previous is None else max(1e-3, frame.time - previous)
+        measured = meter.update(frame.image, dt) if meter else None
+        cmd = controller.step(lane, dt, measured[0] if measured else None)
         previous = frame.time
         vehicle.drive(cmd.wheel, cmd.speed, 0)
         rows.append({"time": frame.time, "frame": frame.index, "state": cmd.state, "wheel": cmd.wheel,

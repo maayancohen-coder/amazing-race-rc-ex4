@@ -8,7 +8,7 @@
     "results_prefix": "sim"
   },
   "real": {
-    "top_speed": 40.0,
+    "top_speed": 28.0,
     "corner_speed": 26.0,
     "give_up": 4.0,
     "mode": "center",

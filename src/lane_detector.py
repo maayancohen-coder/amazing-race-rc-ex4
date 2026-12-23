@@ -79,6 +79,14 @@ class DetectorConfig:
                                      # away is ~85 px
     red_margin: float = 0.06
     wall_width: int = 3              # [px] thickness of a solid line when checking whether a link crosses it
+    # (#36) the corridor is not a veto for ever: when the car is already OUTSIDE the track, the track IS behind a
+    # solid line (run 2026-12-22 21:37:58, 36-38 s: lines in view, nothing taken, full lock for 2.7 s). After
+    # corridor_recover_frames frames in a row with dashes in view but no chain inside the corridor, the chain may
+    # cross solid lines again (a momentary far segment, like run 01:29 frame 4532, is shorter than that).
+    corridor_recover_frames: int = 8
+    corridor_start: bool = False     # also the first link, from the car to the first dash. Off (#36): on the runs
+                                     # 21:23 and 21:37:58 it cut the frames with a line from 98.6 to 83.0 % and 86.6 to
+                                     # 73.3 % (the car near or over a solid line); it only helped in run 01:29 frame 4532
     # REAL SIZES (third turn of results/real_20261222_212314): the size of a line ON THE FLOOR says what it is
     # (src/ground.py). Needs the real car's lens, so it is on only in the real car's profile.
     metric: bool = False
@@ -90,18 +98,6 @@ class DetectorConfig:
     dash_step: tuple = (0.018, 0.090)  # from the middle of one dash to the middle of the next [m]
     dash_turn: float = 45.0          # the next dash lies ahead of this one, within this angle [deg]
     piece_gap_floor: float = 0.007   # pieces of one line are closer than this (gaps between dashes: 1 cm and more) [m]
-    # (#36) the corridor is not a veto for ever: when the car is already OUTSIDE the track, the track IS behind a
-    # solid line (run 2026-12-22 21:37:58, 36-38 s: lines in view, nothing taken, full lock for 2.7 s). After
-    # corridor_recover_frames frames in a row with dashes in view but no chain inside the corridor, the chain may
-    # cross solid lines again (a momentary far segment, like run 01:29 frame 4532, is shorter than that).
-    corridor_recover_frames: int = 8
-    on_road_check: bool = True       # (#38) dashes need mat above AND below them (see _on_road)
-    on_road_fraction: float = 0.4
-    on_road_reach: int = 45          # [px] only that close below the mat edge (objects stand at the end of the mat);
-                                     # (no found edge: no check - the simulator tracks)
-    corridor_start: bool = False     # also the first link, from the car to the first dash. Off (#36): on the runs
-                                     # 21:23 and 21:37:58 it cut the frames with a line from 98.6 to 83.0 % and 86.6 to
-                                     # 73.3 % (the car near or over a solid line); it only helped in run 01:29 frame 4532
     wall_min_length: float = 0.3     # a solid line is a wall if it reaches the picture's edge or is this long (x width):
                                      # a middle-line dash seen sideways can look like a short solid piece (run 01:29, 3110)
 
@@ -199,7 +195,7 @@ class LaneDetector:
         ref_y = int(H * cfg.reference_row) - top
         look_y = int(H * cfg.lookahead_row) - top
         chain = self._chain(dashes, ref_y)
-        if self._walls is not None and dashes and not chain:
+        if self._walls is not None and dashes and not chain and not cfg.metric:   # (metric: not driven with it yet)
             self._walled_out += 1
             if self._walled_out >= cfg.corridor_recover_frames:
                 self._walls = None                # recover: the car is probably outside the corridor
@@ -523,10 +519,6 @@ class LaneDetector:
                     above = ring[: max(1, y - y0)]
                     if above.any() and np.median(distance[y0:y, x0:x1][above]) > self.cfg.max_ring_distance:
                         continue
-                edge_row = self._edge_row(top_edge)
-                if (self.cfg.on_road_check and edge_row is not None and cy - edge_row < self.cfg.on_road_reach
-                        and not self._on_road(distance, mask, x, y, w, h)):
-                    continue
                 dash = (float(cx), float(cy), float(np.sqrt(area)))
                 dashes.append(dash)
                 if self.cfg.sideways:
@@ -719,6 +711,28 @@ class LaneDetector:
                     best_chain = chain
         return best_chain
 
+    def _drop_red_markers(self, roi, mask):
+        """Remove line pixels on and around red markers (signs on the mat are not track lines)."""
+        cfg = self.cfg
+        hsv = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV)
+        h, sat, val = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+        red = ((sat >= cfg.red_saturation) & (val >= cfg.red_value) & ((h >= 170) | (h <= 8))).astype(np.uint8)
+        if red.sum() < cfg.red_min_area * red.size:
+            return mask
+        red = cv2.morphologyEx(red, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))   # no single noisy pixels
+        n, labels, stats, _ = cv2.connectedComponentsWithStats(red)
+        keep = np.zeros_like(red)
+        for i in range(1, n):
+            if stats[i, cv2.CC_STAT_AREA] >= cfg.red_min_area * red.size:
+                keep[labels == i] = 1
+        if not keep.any():
+            return mask
+        k = max(3, int(cfg.red_margin * roi.shape[1]) | 1)
+        near = cv2.dilate(keep, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+        out = mask.copy()
+        out[near > 0] = 0
+        return out
+
     def _floor_chain(self, dashes):
         """The middle line, followed on the floor from dash to dash: the next dash is one step ahead, in the
         direction this dash points to, and not behind a solid line. (In the picture a step can be 5 or 200 px.)"""
@@ -821,60 +835,6 @@ class LaneDetector:
         if self._heading_age > 2 * cfg.way_frames:
             self._heading = None
         return best
-    def _drop_red_markers(self, roi, mask):
-        """Remove line pixels on and around red markers (signs on the mat are not track lines)."""
-        cfg = self.cfg
-        hsv = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV)
-        h, sat, val = hsv[..., 0], hsv[..., 1], hsv[..., 2]
-        red = ((sat >= cfg.red_saturation) & (val >= cfg.red_value) & ((h >= 170) | (h <= 8))).astype(np.uint8)
-        if red.sum() < cfg.red_min_area * red.size:
-            return mask
-        red = cv2.morphologyEx(red, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))   # no single noisy pixels
-        n, labels, stats, _ = cv2.connectedComponentsWithStats(red)
-        keep = np.zeros_like(red)
-        for i in range(1, n):
-            if stats[i, cv2.CC_STAT_AREA] >= cfg.red_min_area * red.size:
-                keep[labels == i] = 1
-        if not keep.any():
-            return mask
-        k = max(3, int(cfg.red_margin * roi.shape[1]) | 1)
-        near = cv2.dilate(keep, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
-        out = mask.copy()
-        out[near > 0] = 0
-        return out
-
-    def _edge_row(self, top_edge):
-        """The mat edge for the on-road check: this column's, or - where a box hides it (the column then reads
-        as surface up to the top, its dark letters count as line pixels) - the median of the visible edge."""
-        if self._mat_top is None:
-            return None
-        if top_edge is not None and top_edge > 2:
-            return top_edge
-        seen = self._mat_top[self._mat_top > 2]
-        return float(np.median(seen)) if seen.size else None   # no edge anywhere: the simulator's tracks
-
-    def _on_road(self, distance, mask, x, y, w, h) -> bool:
-        """(#38) a middle-line dash lies ON the mat: there is mat right above it and right below it. The dark foot
-        of a box standing on the mat, the letters on the box and the arrow inside a sign have the box / sign
-        around them instead (run 2026-12-22 22:19, 8.3-11.2 s: the car turned to a box at the end of the mat)."""
-        H, W = distance.shape
-        reach = h + 4
-        x0, x1 = max(0, x), min(W, x + w)
-        fractions = []
-        for r0, r1 in ((y - reach, y - 1), (y + h + 1, y + h + reach)):
-            r0, r1 = max(0, r0), min(H, r1)
-            free = mask[r0:r1, x0:x1] == 0 if r1 - r0 >= 2 else np.zeros((0,), bool)
-            if free.sum() < 3:
-                fractions.append(None)            # at the picture's edge, or only other lines: nothing to say
-                continue
-            fractions.append(float((distance[r0:r1, x0:x1][free] < self.cfg.surface_distance).mean()))
-        above, below = fractions
-        f = self.cfg.on_road_fraction
-        if above is not None and above < f / 2:
-            return False                          # clearly no mat above: the foot of an object, letters on a box
-        if above is not None and below is not None and above < f <= below:
-            return False                          # mat below, much less above: the foot of an object
-        return True
 
     def _wall_mask(self, solids, shape):
         """The solid lines drawn into a mask (work coordinates, ROI rows): the walls of the corridor."""

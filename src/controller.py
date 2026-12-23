@@ -43,8 +43,6 @@ class ControllerConfig:
     k_lookahead: float = 1.1         # steering per unit of lookahead error
     k_offset: float = 0.5            # steering per unit of offset error
     k_derivative: float = 0.04       # damping
-    derivative_min_dt: float = 1 / 30   # [s] the error's rate is taken over at least this (one simulator frame)
-    derivative_max: float = 0.3      # the damping term may move the wheel at most this much (of full lock)
 
     # speed (both sensors)
     max_speed: float = 100.0         # on a straight [%] (simulator; drive_real uses lower defaults)
@@ -196,9 +194,12 @@ class Controller:
             self.floor.reset()
 
     # ------------------------------------------------------------------ main
-    def step(self, lane: LaneResult, dt: float) -> Command:
+    def step(self, lane: LaneResult, dt: float, measured_speed: float = None) -> Command:
+        """measured_speed: how fast the car drove in the last two pictures [m/s] (src/speed_meter.py), None = unknown."""
         if self.floor is not None:
             self.floor.moved(self._last.wheel, self._last.speed, dt)
+            if measured_speed is not None:
+                self.floor.measured(measured_speed, dt)
         cmd = self._step(lane, dt)
         if cmd.state in ("drive", "hold", "search"):
             cmd = self._corridor_guard(cmd, lane)
@@ -299,16 +300,13 @@ class Controller:
         half = self._half_track(lane)
         # the middle line should appear at -target * half (if we want to be right of it, it is on our left)
         error = cfg.k_lookahead * (lane.lookahead + target * half) + cfg.k_offset * (lane.offset + target * half)
-        # (#38) frames reach the program in bursts (dt 0.016 .. 0.2 s on the real car): dividing by a tiny dt made
-        # the damping term alone swing the wheel 100 -> 0 (run 22:19, 8.59 s; half of all > 50 jumps in runs
-        # 01:29 / 21:23 / 21:37). The rate is taken over at least derivative_min_dt and its term is bounded.
-        d_error = 0.0 if self._prev_error is None else (error - self._prev_error) / max(dt, cfg.derivative_min_dt)
+        d_error = 0.0 if self._prev_error is None else (error - self._prev_error) / max(dt, 1e-3)
         self._prev_error = error
         # DELAY: the picture shows where the line was `latency` seconds ago. Predict where it is NOW
         # by continuing its recent change for that long (smoothed, so one noisy frame does not jerk the wheel).
         self._d_smooth = 0.6 * self._d_smooth + 0.4 * d_error
         predicted = error + cfg.latency * self._d_smooth
-        raw = predicted + float(np.clip(cfg.k_derivative * d_error, -cfg.derivative_max, cfg.derivative_max))
+        raw = predicted + cfg.k_derivative * d_error
         if self.floor is not None and lane.path:
             wheel = self.floor.wheel(lane.path)
             if wheel is not None:
@@ -366,7 +364,7 @@ class Controller:
         hardest = 9.0                                    # full lock [1/m]
         bend = min(abs(self.floor.bend), hardest)
         speed = cfg.floor_top + (cfg.floor_corner - cfg.floor_top) * bend / hardest
-        return min(cfg.max_speed, speed_percent(speed, bend, self.floor.link))
+        return min(cfg.max_speed, speed_percent(speed / self.floor.scale, bend, self.floor.link))
 
     def _from_memory(self, dt: float):
         """The line is not seen, but it was a moment ago: keep following it as it was (state "hold")."""
