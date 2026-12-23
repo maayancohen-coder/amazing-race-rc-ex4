@@ -80,7 +80,7 @@ def lane_from_row(row) -> LaneResult:
                       dashes=[(0.0, 0.0)] * n)
 
 
-def _video_lanes(run_dir, n_rows):
+def _video_lanes(run_dir, n_rows, detector_cfg=None):
     import cv2
     from src.lane_detector import LaneDetector
     video = Path(run_dir) / "original.mp4"
@@ -89,7 +89,7 @@ def _video_lanes(run_dir, n_rows):
     cap = cv2.VideoCapture(str(video))
     if not cap.isOpened():
         raise FileNotFoundError(f"{run_dir}: no original.mp4 or original_360p.mp4")
-    detector = LaneDetector(detector_config())
+    detector = LaneDetector(detector_cfg or detector_config())
     for _ in range(n_rows):
         ok, frame = cap.read()
         if not ok:
@@ -98,11 +98,11 @@ def _video_lanes(run_dir, n_rows):
     cap.release()
 
 
-def replay(run_dir, cfg: ControllerConfig = None, video: bool = False):
+def replay(run_dir, cfg: ControllerConfig = None, video: bool = False, detector=None):
     """Replay one run. Returns (rows, summary): rows like telemetry.csv (time, frame, state, wheel, speed...)."""
     rows, race = load_run(run_dir)
     cfg = cfg or profile_config(race)
-    lanes = _video_lanes(run_dir, len(rows)) if video else (lane_from_row(r) for r in rows)
+    lanes = _video_lanes(run_dir, len(rows), detector) if video else (lane_from_row(r) for r in rows)
     ctl, out, prev_t = Controller(cfg), [], None
     for row, lane in zip(rows, lanes):
         t = _f(row, "time")
