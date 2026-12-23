@@ -256,3 +256,14 @@ Tried and removed: averaging the correction with a point twice as far (3 times p
   first armed frame (31 in 22:19). Row i of telemetry.csv = frame i of original.mp4 / overlay.mp4: the +31 is
   a constant offset, not a skew.
 * Delay 199 ms mean = camera glass-to-glass 188 ms + frame age 10.7 ms (summary.json).
+
+## Floor steering in main (#41, 2026-12-23)
+
+The run `results/real_20261222_222937` (91 s, top 28) drove 72 s without leaving the track, with 2 wheel jumps
+> 50 (21:23 had 16, 01:29 60). It ran from `Claude outputs/realistic-simulator` with local work that was not in
+git: the real-car simulator (`sim/real_car.py`, `sim/room.py`, class mat track), the metric detector
+(`DetectorConfig.metric`, dashes measured on the floor, `src/ground.py`) and floor steering
+(`floor_reach` 0.14 m, `floor_memory` 0.18 m in the real profile). That work is now in main, merged with #36/#37
+and #38/#40. Replays of older runs measure the picture steering explicitly (`floor_reach=0`, `metric=False`):
+the floor steering follows its own model of the car's motion, so an open-loop replay says nothing about it.
+Same code, same evening: 22:31 (15 s) lost 12.6 %, 22:32 (32 s) lost 43.5 % - one run is not a guarantee.
