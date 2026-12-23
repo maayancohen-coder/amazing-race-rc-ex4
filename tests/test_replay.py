@@ -76,17 +76,25 @@ def _has_video(run):
 
 
 @pytest.mark.skipif(not (_has_video(RUN_0034) and _has_video(RUN_2350)), reason="no video for the replay")
+def _picture_steering(run):
+    """The picture-based steering these numbers were measured with (before the floor steering of #41, which is
+    open loop meaningless: it steers by where it thinks the car moved)."""
+    from src.lane_detector import DetectorConfig
+    _, race = load_run(run)
+    return dict(cfg=profile_config(race, floor_reach=0.0), video=True, detector=DetectorConfig(metric=False))
+
+
 def test_video_replay_loses_the_line_less():
     for run in (RUN_0034, RUN_2350):
-        rows, m = replay(run, video=True)
+        rows, m = replay(run, **_picture_steering(run))
         rec = recorded_metrics(run)
         assert len(rows) == m["frames"] > 600
         assert m["lost_percent"] < rec["lost_percent"] - 5          # measured: 26.7 -> 13.9, 25.6 -> 19.3
         assert m["line_lost"] < rec["line_lost"]
     # 00:34: no stop while the car was still on the mat (it left it at ~16 s and faced the wall)
-    rows, _ = replay(RUN_0034, video=True)
+    rows, _ = replay(RUN_0034, **_picture_steering(RUN_0034))
     assert all(float(r["time"]) > 20.0 for r in rows if r["state"] == "stop")
-    assert replay(RUN_2350, video=True)[1]["stop_frames"] < recorded_metrics(RUN_2350)["stop_frames"]
+    assert replay(RUN_2350, **_picture_steering(RUN_2350))[1]["stop_frames"] < recorded_metrics(RUN_2350)["stop_frames"]
 
 
 # ---- weak guide (unit)

@@ -56,3 +56,56 @@ def test_summary_has_corridor_and_delay_fields(tmp_path):
         rows[i]["time"] = f"{3.0 + (i - 30) / 25:.3f}"
     s = summarize(rows, find_events(rows))
     assert s["wall_close_percent"] == 20.0 and s["mean_frame_age_ms"] == 8.0 and s["pauses_s"] > 1.5
+
+
+def mat_with_box(dash_on_mat=True):
+    """Pink mat, a white box standing on it (the dark foot at its lower edge), and a middle-line dash."""
+    frame = np.full((360, 640, 3), PINK, np.uint8)
+    cv2.rectangle(frame, (380, 150), (560, 245), (225, 225, 230), -1)          # the box
+    cv2.rectangle(frame, (440, 238), (470, 250), (25, 25, 25), -1)             # its dark foot
+    if dash_on_mat:
+        cv2.rectangle(frame, (150, 300), (175, 318), (25, 25, 25), -1)
+    return frame
+
+
+def test_on_road_keeps_a_dash_on_the_mat_and_drops_the_foot_of_a_box():
+    # #38: run 22:19, 8.3-11.2 s - the car turned to the foot of a box at the end of the mat
+    from src.lane_detector import DetectorConfig
+    frame = mat_with_box()
+    det = LaneDetector()
+    lab = cv2.cvtColor(frame, cv2.COLOR_BGR2LAB)
+    road = np.array(lab[340, 50], np.float32)
+    distance = det._color_distance(lab, road)
+    mask = (distance > 40).astype(np.uint8)
+    mask[150:245, 380:560] = 0                         # the box face itself is not a line
+    assert det._on_road(distance, mask, 150, 300, 26, 19)          # the dash: mat above and below
+    assert not det._on_road(distance, mask, 440, 238, 31, 13)      # the foot: the box above it
+    assert DetectorConfig().on_road_check
+
+
+def test_replay_2219_keeps_turning_right_after_the_turn():
+    # 22:19, 8.59 s: the damping term alone swung the wheel 100 -> 0; at 9.67 s the line was lost and the
+    # search went LEFT toward the boxes. Now: no swing, and the lost line holds the right turn.
+    from pathlib import Path
+    import pytest
+    run = "results/real_20261222_221926"
+    if not Path(run, "original.mp4").exists():
+        pytest.skip("needs the full video (the 360p copy reads differently)")
+    from src.lane_detector import DetectorConfig
+    from src.replay import load_run, replay
+    _, race = load_run(run)                  # the picture steering (floor steering, #41, is not open-loop comparable)
+    rows, _ = replay(run, profile_config(race, floor_reach=0.0), video=True, detector=DetectorConfig(metric=False))
+    at = {round(float(r["time"]), 2): r for r in rows}
+    assert float(at[8.59]["wheel"]) > 30
+    assert all(float(r["wheel"]) >= 90 for r in rows if 9.67 <= float(r["time"]) <= 10.0)
+
+
+def test_derivative_spike_is_bounded():
+    from src.controller import ControllerConfig
+    ctl = Controller(ControllerConfig(mode="center"))
+    lane = lambda la, off: LaneResult(found=True, confidence=1.0, source="dashes", dashes=[(0, 0)] * 4,
+                                      lookahead=la, offset=off, far=la)
+    for _ in range(10):
+        ctl.step(lane(0.6, 0.4), 1 / 25)
+    cmd = ctl.step(lane(0.16, -0.5), 0.016)          # a burst frame 16 ms later with a jumpy reading
+    assert cmd.wheel > 30                              # was full left (0) before #38

@@ -31,6 +31,8 @@ class TrackMenu:
         self.style = style
         self.obstacles = obstacles
         self.selected = 0
+        if "class_mat" in Track.available() and style == "class_mat":
+            self.selected = Track.available().index("class_mat")
         self._thumbs = {}
         self._refresh()
 
@@ -45,7 +47,7 @@ class TrackMenu:
             track = Track.load(name)
             if not self.obstacles:
                 track.obstacles = []
-            tex, _ = track.render(self.style, RenderConfig(pixels_per_meter=80))
+            tex, _ = track.render(self.style, RenderConfig(pixels_per_meter=160 if name == "class_mat" else 80))
             h, w = tex.shape[:2]
             scale = min((TILE_W - 20) / w, (TILE_H - 50) / h)
             self._thumbs[key] = cv2.resize(tex, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_AREA)

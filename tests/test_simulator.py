@@ -16,7 +16,8 @@ from sim.track import Track
 def test_track_is_drivable(name):
     track = Track.load(name)
     # the inner boundary must not fold over itself
-    assert track.min_radius() > track.width / 2
+    # (class_mat: the lines are measured in a photo, not computed from the middle line, so they cannot fold)
+    assert track.photo or track.min_radius() > track.width / 2
     # different parts of the track must not overlap
     assert track.min_clearance() > track.width
 

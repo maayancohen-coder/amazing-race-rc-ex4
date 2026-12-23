@@ -77,7 +77,6 @@ def run_worker(argv, commands, events, frames, last_ping, settings=None):
             return
         _send(events, {"type": "started", "mode": race.mode, "armed": race.armed}, block=True)
         parent = multiprocessing.parent_process()
-        dt = 1.0 / vehicle.nominal_fps
         last_sent, reason = 0.0, "finished"
         try:
             while not race.finished:
@@ -121,7 +120,7 @@ def run_worker(argv, commands, events, frames, last_ping, settings=None):
                                  for k, v in snapshot.telemetry.items()}
                     _send(frames, (telemetry, jpeg.tobytes() if ok else b""))
                 if race.mode == "sim":           # the simulator runs in real time
-                    time.sleep(max(0.0, dt - (time.perf_counter() - loop_start)))
+                    time.sleep(max(0.0, vehicle.frame_seconds - (time.perf_counter() - loop_start)))
         except StopIteration:
             pass
         except Exception as error:

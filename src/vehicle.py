@@ -73,8 +73,18 @@ class Vehicle(ABC):
     def close(self):
         self.stop()
 
+    @property
+    def frame_seconds(self) -> float:
+        """How long the current frame should stay on the screen (simulator in real time)."""
+        return 1.0 / self.nominal_fps
+
     def reset(self):
         """Put the vehicle back at the start (simulator only)."""
+
+    def put_back(self) -> bool:
+        """True once after somebody put the car back on the road: the controller then starts fresh, as it does
+        when the operator presses DRIVE again (realistic simulator only)."""
+        return False
 
     def finished(self) -> bool:
         """True when the race should end by itself (laps / time limit)."""
@@ -154,6 +164,9 @@ class SimOptions:
     max_seconds: float = 600.0   # safety limit for runs without a window
     sound: bool = False
     seed: Optional[int] = None   # camera-noise seed: the same seed replays the same run
+    car: str = "ideal"           # "real" = the measured real car (sim/real_car.py), "ideal" = the simple car.
+                                 # src.drive and the web app use "real" by default
+    rescue: bool = True          # real car: put it back on the road after it left it (False: the run just goes on)
 
 
 class SimVehicle(Vehicle):
@@ -161,15 +174,25 @@ class SimVehicle(Vehicle):
     starts_armed = True
 
     def __init__(self, options: SimOptions = None):
-        from sim.config import SimConfig
+        from sim.config import SimConfig, real_car_config
         from sim.simulator import Simulator
         self.opt = options or SimOptions()
-        cfg = SimConfig()
-        cfg.camera.delay = self.opt.latency_ms / 1000.0
-        cfg.camera.noise_seed = self.opt.seed
+        self.real_like = self.opt.car == "real"
+        if self.real_like:
+            cfg = real_car_config(seed=self.opt.seed)
+            if not self.opt.rescue:
+                cfg.rescue_after = 0.0
+            if self.opt.latency_ms:
+                cfg.camera.delay = self.opt.latency_ms / 1000.0
+        else:
+            cfg = SimConfig()
+            cfg.camera.delay = self.opt.latency_ms / 1000.0
+            cfg.camera.noise_seed = self.opt.seed
+        self.latency_ms = cfg.camera.delay * 1000.0
         self.sim = Simulator(self.opt.track, style=self.opt.style, obstacles=self.opt.obstacles, config=cfg)
-        self.nominal_fps = self.opt.fps
+        self.nominal_fps = 25.0 if self.real_like else self.opt.fps
         self._frame, self.state = self.sim.reset()
+        self._rescues = 0
         self._pending = None         # the last command; the simulator steps when the next frame is read
 
     def read(self) -> Frame:
@@ -182,16 +205,28 @@ class SimVehicle(Vehicle):
                 beep()
         return Frame(self._frame, self.state.time, self.state.frame)
 
+    def _next_dt(self):
+        return self.sim.frame_interval() if self.real_like else 1.0 / self.opt.fps
+
+    @property
+    def frame_seconds(self):
+        return self._pending[2] if self._pending else self.sim.last_dt
+
     def drive(self, wheel, speed, dt):
         # stepping here would change the ground truth before the race loop logged this frame's values
-        self._pending = (wheel, speed, 1.0 / self.opt.fps)
+        self._pending = (wheel, speed, self._next_dt())
 
     def stop(self):
-        self._pending = (50.0, 0.0, 1.0 / self.opt.fps)
+        self._pending = (50.0, 0.0, self._next_dt())
 
     def reset(self):
         self._frame, self.state = self.sim.reset()
-        self._pending = None
+        self._pending, self._rescues = None, 0
+
+    def put_back(self):
+        changed = self.state.rescues != self._rescues
+        self._rescues = self.state.rescues
+        return changed
 
     def finished(self):
         st, opt = self.state, self.opt
@@ -200,19 +235,22 @@ class SimVehicle(Vehicle):
 
     def preflight(self):
         t = self.sim.track
-        return [Check("track", True, f"{t.name} ({self.opt.style}), {t.length:.2f} m"),
+        car = "like the real car (measured lens, motor, steering, delay)" if self.real_like else "ideal"
+        return [Check("simulated car", True, car),
+                Check("track", True, f"{t.name} ({self.opt.style}), {t.length:.2f} m"),
                 Check("obstacles", True, f"{len(t.obstacles)} on the track")]
 
     def timing(self, age_ms):
-        return {"frame_age_ms": age_ms, "delay_ms": self.opt.latency_ms + age_ms}
+        return {"frame_age_ms": age_ms, "delay_ms": self.latency_ms + age_ms}
 
     @property
     def compensation_s(self):
-        return self.opt.latency_ms / 1000.0 if self.opt.compensate else 0.0
+        return self.latency_ms / 1000.0 if self.opt.compensate else 0.0
 
     def telemetry(self):
         st = self.state
-        return {"true_offset_cm": st.offset * 100, "speed_mps": st.speed_mps, "lap": st.lap, "lap_time": st.lap_time,
+        steer, throttle = self.sim.car.real.last_bytes if self.real_like else ("", "")
+        return {"steer_byte": steer, "throttle_byte": throttle, "true_offset_cm": st.offset * 100, "speed_mps": st.speed_mps, "lap": st.lap, "lap_time": st.lap_time,
                 "best_lap": min(st.lap_times) if st.lap_times else "",
                 "departures": st.departures, "collisions": st.collisions,
                 "violation": "+".join(v.kind for v in st.new_violations),
@@ -220,7 +258,10 @@ class SimVehicle(Vehicle):
 
     def status_lines(self):
         st = self.state
-        return [f"lap {st.lap}  lap time {st.lap_time:5.2f} s"]
+        lines = [f"lap {st.lap}  lap time {st.lap_time:5.2f} s"]
+        if self.real_like:
+            lines.append(f"{st.speed_mps * 100:4.1f} cm/s   put back on the road {st.rescues} times")
+        return lines
 
     def decorate(self, overlay):
         from sim.violations import draw_alert
@@ -232,7 +273,8 @@ class SimVehicle(Vehicle):
 
     def describe(self):
         return {"mode": self.mode, "track": self.opt.track, "style": self.opt.style,
-                "obstacles": self.opt.obstacles, "simulated_latency_ms": self.opt.latency_ms}
+                "obstacles": self.opt.obstacles, "simulated_latency_ms": self.latency_ms,
+                "simulated_car": self.opt.car, "seed": self.opt.seed, "rescues": self.state.rescues}
 
     def save_extras(self, out_dir):
         write_violations(f"{out_dir}/violations.csv", self.sim.violations.log)
@@ -242,6 +284,8 @@ class SimVehicle(Vehicle):
         lines = [f"Track: {self.sim.track.name} ({self.sim.style}), length {self.sim.track.length:.2f} m",
                  f"Laps: {st.lap}  lap times: {[round(t, 2) for t in st.lap_times]}",
                  self.sim.violations.summary()]
+        if self.real_like:
+            lines.append(f"Put back on the road by hand: {st.rescues} times")
         lines += [f"  {v.time:7.2f} s  {v.label:15s} {v.detail}" for v in self.sim.violations.log]
         return lines
 

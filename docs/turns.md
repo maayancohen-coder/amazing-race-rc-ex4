@@ -194,6 +194,29 @@ center + commitment): without compensation 2.66 laps/min, 0 violations; with `la
 2.03 laps/min, 24 violations (chicane 4, serpentine 20). Extrapolating the error by 0.195 s x its derivative
 amplifies the noisy single-dash readings. **Compensation stays off on the real car.**
 
+## The third turn (2026-12-22, runs 21:23 and 21:37)
+
+Real run `real_20261222_212314`: two turns fine, the third (second half of the U-turn) not. What happened:
+14.3 s wheel full LEFT just before the right turn; 15.4-17.3 s full right, but already aimed at the outer line; 17.4 s the
+dash seen from the side was read as a solid line, the line was "lost" and the wheel eased to 76; 18.0 s pieces of the
+outer line were read as the middle line. `real_20261222_213758` failed in the same U-turn.
+
+* **Lines by their real size** (`DetectorConfig.metric`, `src/ground.py`): every line is measured on the floor. Seen from
+  end to end and up to 5.5 cm = a dash; longer = a solid line; wider than a dash = writing. The next dash must be one
+  step (2-9 cm) ahead on the floor, in the direction of this one, and not behind a solid line.
+* **Steering by a circle on the floor** (`floor_reach`): the wheel is the circle from the rear axle to the point of the
+  middle line 14 cm away, for where the car is now, not 0.2 s ago.
+* **Line lost in a curve** (`floor_memory`): the line is followed as it was last seen for 18 cm more.
+* **Enough throttle in curves** (`floor_top`, `floor_corner` in m/s): the Speed % comes from the measured motor. In this mode
+  `corner_speed` is not used while the line is seen; `--top-speed` still is the limit.
+
+Simulator, 5 runs of 75 s, top speed 34: old 1 lap per run (68-75 s) and put back by hand 1-2 times; new 1-2 laps per run
+(28-40 s), never put back. Solid lines are still touched 1-4 times per run. A hard left before the U-turn is rarer, not
+gone (wheel 24-44, once 0; old 0-45). With a car that differs from the measurements: speed -30 / +40 % and steering trim still
+fine; with 15-25 % less steering it sometimes leaves the road.
+
+Tried and removed: averaging the correction with a point twice as far (3 times put back instead of 0).
+**Not driven on the real car yet.** To go back to the old rules: remove `floor_reach` and `metric` from `config/profiles.json`.
 ## Runs 2026-12-22 21:23 and 21:37:58, audit (#36)
 
 * **Delay ~200 ms** = the camera's measured glass-to-glass time (188.3 ms, `results/latency.json`: camera
@@ -215,3 +238,32 @@ amplifies the noisy single-dash readings. **Compensation stays off on the real c
 * **Red signs** (start sign): pixels within 6 % of the width around saturated red are not line pixels
   (`ignore_red`). In 21:23 the line the car followed at 19.5-21.5 s was the far track, not the sign, so this is
   a safety net, not the fix of that moment.
+
+## Run 2026-12-22 22:19: turning to the boxes at the end of the mat (#38)
+
+* **8.59 s, wheel 100 -> 0 with the line at +0.16**: the damping term. Frames come in bursts (dt 0.016-0.2 s)
+  and the error's rate was divided by the tiny dt. The rate now uses at least 1/30 s and its term is bounded to
+  0.3 of full lock (`derivative_min_dt`, `derivative_max`). Replay of the telemetry: wheel jumps > 50 per run
+  16 -> 10 (21:23), 8 -> 5 (21:37:58), 60 -> 37 (01:29). That wrong full-left frame had also committed the
+  turn LEFT (#30), so when the line was lost at 9.67 s the search went left, toward the boxes.
+* **8.3-10.4 s, dashes on the foot of a box / the sign**: a dash within 45 px below the mat edge must have mat
+  above it (`on_road_check`, `_on_road`). Where a box hides the edge (the box reads as surface, its letters as
+  line pixels) the median visible edge is used.
+* Replay with the full video: wheel at 8.59 s 48 (was 0), the lost line at 9.67-10.0 s holds RIGHT (100).
+  Frames with a line: 22:19 80.3 -> 78.9 %, 21:23 98.6 -> 94.2 %, 21:37:58 86.7 -> 85.4 %; the frames lost in
+  21:23 and 21:37:58 are all with the car off the mat facing the floor (checked on the video).
+* `FRAME` (HUD, telemetry `frame`) is the camera's frame counter since connecting; the recording starts at the
+  first armed frame (31 in 22:19). Row i of telemetry.csv = frame i of original.mp4 / overlay.mp4: the +31 is
+  a constant offset, not a skew.
+* Delay 199 ms mean = camera glass-to-glass 188 ms + frame age 10.7 ms (summary.json).
+
+## Floor steering in main (#41, 2026-12-23)
+
+The run `results/real_20261222_222937` (91 s, top 28) drove 72 s without leaving the track, with 2 wheel jumps
+> 50 (21:23 had 16, 01:29 60). It ran from `Claude outputs/realistic-simulator` with local work that was not in
+git: the real-car simulator (`sim/real_car.py`, `sim/room.py`, class mat track), the metric detector
+(`DetectorConfig.metric`, dashes measured on the floor, `src/ground.py`) and floor steering
+(`floor_reach` 0.14 m, `floor_memory` 0.18 m in the real profile). That work is now in main, merged with #36/#37
+and #38/#40. Replays of older runs measure the picture steering explicitly (`floor_reach=0`, `metric=False`):
+the floor steering follows its own model of the car's motion, so an open-loop replay says nothing about it.
+Same code, same evening: 22:31 (15 s) lost 12.6 %, 22:32 (32 s) lost 43.5 % - one run is not a guarantee.
