@@ -1,0 +1,5 @@
+time,frame,event,wheel,speed,detail
+8.801,245,wheel_full,96,26,right for 27 frames (1.05 s)
+9.894,272,line_lost,94,26,"while turning right, lookahead before +0.43"
+9.902,273,line_found,84,26,lost for 0.01 s
+13.217,355,line_lost,0,28,"while turning left, lookahead before -0.48"

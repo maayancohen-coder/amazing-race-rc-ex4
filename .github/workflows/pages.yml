@@ -24,6 +24,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install markdown numpy opencv-python-headless
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg      # blurs the people in the videos
       - run: python -m website.build
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -88,7 +88,9 @@ see [How to add a track](docs/how-to-add-a-track.md).
 
 ## Project Site
 
-All documents and every recorded race, with telemetry graphs: **https://maayancohen-coder.github.io/amazing-race-rc-ex4/** (built by `.github/workflows/pages.yml` on every push to `main`; locally: `pip install markdown`, then `python -m website.build` and open `_site/index.html`).
+All documents and every recorded race, with its video and telemetry graphs: **https://maayancohen-coder.github.io/amazing-race-rc-ex4/** (built by `.github/workflows/pages.yml` on every push to `main`; locally: `pip install markdown`, then `python -m website.build` and open `_site/index.html`).
+
+**Add new drives to the site:** `python -m website.videos` (makes small videos with the people blurred; needs ffmpeg), then `git add results`, commit, push and merge to `main`.
 
 ## Quick Start – Web App (phone)
 

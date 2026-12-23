@@ -24,6 +24,7 @@ sys.path.insert(0, str(ROOT))
 from src import analyze_run  # noqa: E402
 from web import races  # noqa: E402
 from website.report import drive_report  # noqa: E402
+from website.videos import blur  # noqa: E402
 
 OUT = ROOT / "_site"
 REPO = "https://github.com/maayancohen-coder/amazing-race-rc-ex4"
@@ -115,7 +116,11 @@ def build_races():
         r["score"], r["verdict"] = rep["score"], rep["verdict"]
         if rows and "state" in rows[0]:
             previous[r["mode"]] = d["summary"]
+        video = races.race_dir(r["id"]) / "overlay_360p.mp4"
+        r["video"] = video.exists() and blur(video, OUT / "videos" / f"{r['id']}.mp4")
         d.update(r, report=rep)
+        if r["video"]:                      # one video frame per telemetry row, played at 25 FPS: when was each frame?
+            d["frame_times"] = [_num(row.get("time")) for row in rows]
         (OUT / "data" / f"{r['id']}.json").write_text(json.dumps(d, separators=(",", ":")), encoding="utf-8")
         index.append(r)
     index.reverse()                                                        # newest first in the list
@@ -169,7 +174,7 @@ def build():
              f'{counts["manual"]} manual) · <a href="docs/srs.html">SRS</a> · <a href="{REPO}/issues?q=is%3Aissue">Issues</a></div>')
     (OUT / "index.html").write_text(page("Home", intro + md(ROOT / "README.md", 0), "home"), encoding="utf-8")
     (OUT / ".nojekyll").write_text("")
-    print(f"site built: {OUT / 'index.html'}  ({len(all_races)} races)")
+    print(f"site built: {OUT / 'index.html'}  ({len(all_races)} races, {sum(r['video'] for r in all_races)} with video)")
 
 
 if __name__ == "__main__":
