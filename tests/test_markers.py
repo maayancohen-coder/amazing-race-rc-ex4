@@ -109,3 +109,24 @@ def test_derivative_spike_is_bounded():
         ctl.step(lane(0.6, 0.4), 1 / 25)
     cmd = ctl.step(lane(0.16, -0.5), 0.016)          # a burst frame 16 ms later with a jumpy reading
     assert cmd.wheel > 30                              # was full left (0) before #38
+
+
+def test_floor_speed_follows_the_drivers_top_and_corner_speed():
+    # #45: floor_top (0.16 m/s ~ 30 %) used to cap every straight - a higher Top % did nothing
+    from src.replay import profile_config
+    for top, corner in ((28, 26), (34, 29), (45, 32)):
+        ctl = Controller(profile_config(max_speed=top, corner_speed=corner))
+        ctl.floor.bend = 0.0
+        assert abs(ctl._floor_speed() - top) < 0.5                     # straight: the driver's top speed
+        ctl.floor.bend = 9.0
+        assert ctl._floor_speed() >= corner - 0.5                       # full lock: corner speed (or more to keep moving)
+        assert ctl._floor_speed() < top or top <= 29
+    slow = Controller(profile_config(max_speed=20, corner_speed=15))
+    slow.floor.bend = 9.0
+    assert slow._floor_speed() > 25                                     # never so little that it stops in a curve
+
+
+def test_real_profile_default_speed():
+    from src.replay import profile_config
+    cfg = profile_config()
+    assert cfg.max_speed == 34 and cfg.corner_speed == 29

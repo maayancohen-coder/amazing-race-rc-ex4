@@ -80,8 +80,8 @@ class ControllerConfig:
     # circle that leads to the point of the middle line this far away, for where the car is NOW (src/ground.py).
     floor_reach: float = 0.0         # [m]; 0 = off
     floor_memory: float = 0.15       # the line is lost: follow it as last seen for this distance [m]
-    floor_top: float = 0.16          # speed on a straight [m/s] ...
-    floor_corner: float = 0.06       # ... and at full lock. The throttle for it comes from the measured motor: a fixed
+    floor_top: float = 0.16          # (not used since #45: the speed comes from max_speed / corner_speed)
+    floor_corner: float = 0.06       # slowest speed in a curve [m/s]. The throttle for it comes from the measured motor: a fixed
                                      # Speed % almost stops the car in tight curves
     floor_delay: float = 0.22        # age of the picture when the wheels react: video 0.19 + program and wheels [s]
 
@@ -363,13 +363,18 @@ class Controller:
         return self._last
 
     def _floor_speed(self) -> float:
-        """Speed % for this bend: slower in curves, but never so little throttle that the car stands still."""
+        """Speed % for this bend. The driver's own settings decide it (#45): Top % on a straight, Corner % at full
+        lock, in between by how hard the bend is - so --top-speed / --corner-speed, the Up / Down keys and the web
+        app's fields really change the speed. Before, floor_top (0.16 m/s = about 30 %) capped every straight, so
+        any top above ~30 % did nothing. Never so little throttle that the scrubbing wheels stop the car in a tight
+        curve (floor_corner [m/s] through the measured motor)."""
         from src.ground import speed_percent
         cfg = self.cfg
         hardest = 9.0                                    # full lock [1/m]
-        bend = min(abs(self.floor.bend), hardest)
-        speed = cfg.floor_top + (cfg.floor_corner - cfg.floor_top) * bend / hardest
-        return min(cfg.max_speed, speed_percent(speed / self.floor.scale, bend, self.floor.link))
+        share = min(abs(self.floor.bend), hardest) / hardest
+        wanted = cfg.max_speed + (min(cfg.corner_speed, cfg.max_speed) - cfg.max_speed) * share
+        moving = speed_percent(cfg.floor_corner / self.floor.scale, share * hardest, self.floor.link)
+        return max(wanted, moving)
 
     def _from_memory(self, dt: float):
         """The line is not seen, but it was a moment ago: keep following it as it was (state "hold")."""

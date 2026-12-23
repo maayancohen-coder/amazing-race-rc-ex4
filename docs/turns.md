@@ -294,3 +294,21 @@ The profile's top speed is 28 now, the speed of these drives. To go back to the 
   first armed frame (31 in 22:19). Row i of telemetry.csv = frame i of original.mp4 / overlay.mp4: the +31 is
   a constant offset, not a skew.
 * Delay 199 ms mean = camera glass-to-glass 188 ms + frame age 10.7 ms (summary.json).
+
+## Speed under the driver's control (#45, 2026-12-23)
+
+Run 15:13 drove at an almost constant 28 % (top 28): with the floor steering, the speed came from `floor_top`
+(0.16 m/s, about 30 %), so a higher `--top-speed`, the Up key or the web app's Top % changed nothing above ~30 %.
+Now `_floor_speed` uses the driver's settings: Top % on a straight, Corner % at full lock, in between by the bend,
+and never less throttle than keeps the car moving in a tight curve (`floor_corner` through the motor model).
+Real profile: top 34, corner 29.
+
+Realistic simulator (class mat, 2 seeds x 60 s, `python -m src.compare_sim_real --seeds 2 --seconds 60`):
+
+| setting | lap times [s] | off track | laps/min |
+|---|---|---|---|
+| before, top 28 (as 15:13) | 35.8, 33.9 | 0 | 1.0 |
+| top 28 / corner 26 | 36.8, 35.0 | 0 | 1.0 |
+| top 34 / corner 29 | 25.8, 23.9, 23.4, 24.7 | 0 | 2.0 |
+| top 37 / corner 29 | 24.9, 21.1, 23.5, 20.6 | 1 | 2.0 |
+| top 40 / corner 30 | 20.1, 20.0, 14.5, 17.9, 17.3, 19.3 | 3 | 3.0 |
