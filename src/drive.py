@@ -1,6 +1,8 @@
 """Autonomous driving - one program for the simulator and the real car (Issue #18).
 
     python -m src.drive --vehicle sim                            # choose a track from the menu
+    python -m src.drive --vehicle sim --track class_mat          # the real class mat, like the real car
+    python -m src.drive --vehicle sim --track oval --car ideal   # the simple car: no delay, exact steering
     python -m src.drive --vehicle sim --track wavy --style black --laps 3 --record
     python -m src.drive --vehicle sim --track chicane --headless --laps 2
     python -m src.drive --vehicle real                           # starts PAUSED - press ENTER to drive
@@ -32,26 +34,36 @@ import numpy as np
 from sim.track import STYLES, Track
 from sim.ui_keys import ENTER, ESC, is_arrow, is_key
 from src.drive_manual import add_link_args, link_config
+from src.lane_detector import DetectorConfig
 from src.driving_options import add_driving_args, controller_config, make_memory
 from src.race import Race, load_profile
 from src.vehicle import MODES, PreflightError, RealCarVehicle, RealOptions, SimOptions, SimVehicle
 
-SIM_ONLY = ("track", "style", "obstacles", "laps", "seconds", "fps", "headless", "sound", "seed")
+SIM_ONLY = ("car", "no_rescue", "track", "style", "obstacles", "laps", "seconds", "fps", "headless", "sound", "seed")
 
 
-def make_parser(mode: str) -> argparse.ArgumentParser:
-    """The options for one mode, with that mode's defaults from config/profiles.json."""
+def driving_profile(mode: str, car: str = "real") -> dict:
+    """The defaults of one mode. The simulated REAL car is driven with the real car's own settings, so that
+    whatever is tuned in the simulator is exactly what the real car gets."""
     profile = load_profile(mode)
+    if mode == "sim" and car == "real":
+        return {**load_profile("real"), "results_prefix": profile["results_prefix"]}
+    return profile
+
+
+def make_parser(mode: str, car: str = "real") -> argparse.ArgumentParser:
+    """The options for one mode, with that mode's defaults from config/profiles.json."""
+    profile = driving_profile(mode, car)
     parser = argparse.ArgumentParser(description="Autonomous driving: simulator or real car")
     parser.add_argument("--vehicle", choices=MODES, default=mode,
                         help="sim = simulator (default), real = the real car over WiFi")
     parser.add_argument("--record", action="store_true", help="save the race in results/")
     parser.add_argument("--latency", type=float, default=None,
-                        help="video delay [ms]. sim: simulated camera delay (default 0); "
+                        help="video delay [ms]. sim: simulated camera delay (default: 188 for the real-like car, 0 for ideal); "
                              "real: override the measured delay (default results/latency.json)")
     comp = parser.add_mutually_exclusive_group()
     comp.add_argument("--compensate", dest="compensate", action="store_true", default=None,
-                      help="compensate for the video delay (default: on in sim, off on the real car)")
+                      help="compensate for the video delay (default: off on the real car and its simulation, on for the ideal car)")
     comp.add_argument("--no-compensation", dest="compensate", action="store_false",
                       help="do not compensate for the video delay")
     parser.add_argument("--hud", default="aviation", choices=["aviation", "classic"],
@@ -60,8 +72,13 @@ def make_parser(mode: str) -> argparse.ArgumentParser:
                      give_up=profile["give_up"], mode=profile.get("mode"))
 
     sim = parser.add_argument_group("simulator only")
+    sim.add_argument("--car", choices=["real", "ideal"], default=None,
+                     help="real (default) = moves and sees like the real car, driven with the real car's settings; "
+                          "ideal = the simple car: no delay, exact steering")
+    sim.add_argument("--no-rescue", action="store_true", default=None,
+                     help="real-like car: do not put it back on the road after it left it")
     sim.add_argument("--track", choices=Track.available(), help="track name; without it a menu opens")
-    sim.add_argument("--style", default=None, choices=sorted(STYLES), help="track colors (default white)")
+    sim.add_argument("--style", default=None, choices=sorted(STYLES), help="track colors (default: the colors of the track, or white)")
     sim.add_argument("--obstacles", action="store_true", default=None)
     sim.add_argument("--laps", type=int, default=None, help="stop after this many laps (0 = never)")
     sim.add_argument("--seconds", type=float, default=None, help="stop after this much simulated time")
@@ -81,20 +98,24 @@ def parse_args(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     first = argparse.ArgumentParser(add_help=False)
     first.add_argument("--vehicle", choices=MODES, default="sim")
+    first.add_argument("--car", choices=["real", "ideal"], default="real")
     known, _ = first.parse_known_args(argv)
-    parser = make_parser(known.vehicle)
+    parser = make_parser(known.vehicle, known.car)
     args = parser.parse_args(argv)
     if args.vehicle == "real":
         wrong = [f"--{name}" for name in SIM_ONLY if getattr(args, name) not in (None, False)]
         if wrong:
             parser.error(f"{', '.join(wrong)}: simulator only (you chose --vehicle real)")
-    profile = load_profile(args.vehicle)
+    profile = driving_profile(args.vehicle, known.car)
     args.controller = profile.get("controller", {})
     if args.compensate is None:
-        args.compensate = bool(profile.get("compensate", args.vehicle == "sim"))
+        args.compensate = bool(profile.get("compensate", args.vehicle == "sim" and known.car == "ideal"))
+    args.detector = profile.get("detector", {})
     args.results_prefix = profile["results_prefix"]
     if args.vehicle == "sim":
-        args.style = args.style or "white"
+        args.car, args.no_rescue = known.car, bool(args.no_rescue)
+        if args.style is None:
+            args.style = (Track.load(args.track).best_style if args.track else "class_mat") or "white"
         args.obstacles = bool(args.obstacles)
         args.laps, args.seconds, args.fps = args.laps or 0, args.seconds or 0.0, args.fps or 30.0
         args.headless, args.sound = bool(args.headless), bool(args.sound)
@@ -109,7 +130,7 @@ def build_vehicle(args):
         return SimVehicle(SimOptions(track=args.track, style=args.style, obstacles=args.obstacles, fps=args.fps,
                                      latency_ms=args.latency or 0.0, compensate=args.compensate,
                                      laps=args.laps, seconds=args.seconds, sound=args.sound,
-                                     seed=args.seed))
+                                     seed=args.seed, car=args.car, rescue=not args.no_rescue))
     return RealCarVehicle(RealOptions(link=link_config(args), latency_ms=args.latency, compensate=args.compensate,
                                       speed_scale=args.speed_scale))
 
@@ -117,7 +138,8 @@ def build_vehicle(args):
 def build_race(args, vehicle) -> Race:
     default_map = args.track if args.vehicle == "sim" else "real_track"
     race = Race(vehicle, controller_config(args), memory=make_memory(args, default_name=default_map),
-                max_speed=args.max_speed, record=args.record, results_prefix=_prefix(args), hud=args.hud)
+                max_speed=args.max_speed, record=args.record, results_prefix=_prefix(args), hud=args.hud,
+                detector_cfg=DetectorConfig(**getattr(args, "detector", {})))
     if args.vehicle == "real" and args.speed_scale:
         race.controller.cfg.speed_scale = args.speed_scale
     return race
@@ -130,7 +152,6 @@ def _prefix(args):
 def run_window(race: Race, headless: bool = False):
     """Drive until the race ends or the operator quits. Returns normally; the caller closes the race."""
     title = f"Amazing Race - {'SIMULATOR' if race.mode == 'sim' else 'REAL CAR'} (click here for the keys)"
-    dt_ms = 1000.0 / race.vehicle.nominal_fps
     while not race.finished:
         snapshot = race.step()
         if snapshot is None:
@@ -144,7 +165,7 @@ def run_window(race: Race, headless: bool = False):
             view = np.hstack([view, panel])
         cv2.imshow(title, view)
         # the simulator runs in real time; the real car is paced by its camera
-        wait = max(1, int(dt_ms - snapshot.telemetry["process_ms"])) if race.mode == "sim" else 1
+        wait = max(1, int(1000 * race.vehicle.frame_seconds - snapshot.telemetry["process_ms"])) if race.mode == "sim" else 1
         key = cv2.waitKeyEx(wait)
         if key == ESC or is_key(key, "q"):
             break

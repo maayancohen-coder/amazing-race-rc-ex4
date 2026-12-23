@@ -53,11 +53,11 @@ class Snapshot:
 
 class Race:
     def __init__(self, vehicle, controller_cfg, memory=None, max_speed: float = 100.0, record: bool = False,
-                 results_dir: str = "results", results_prefix: str = None, hud: str = "aviation"):
+                 results_dir: str = "results", results_prefix: str = None, hud: str = "aviation", detector_cfg=None):
         self.vehicle = vehicle
         self.mode = vehicle.mode
         self.memory = memory
-        self.detector = LaneDetector()
+        self.detector = LaneDetector(detector_cfg)
         self.controller = Controller(controller_cfg, memory=memory)
         self.max_speed = max_speed
         self.record = record
@@ -117,6 +117,9 @@ class Race:
                 # pause, so the operator has to press DRIVE / ENTER again
                 self.pause()
             return None
+        if self.vehicle.put_back():
+            self.controller.reset()
+            self.detector.reset()
         start = time.perf_counter()
         dt = 1.0 / self.vehicle.nominal_fps if self._prev_time is None else max(1e-3, frame.time - self._prev_time)
         self._prev_time = frame.time

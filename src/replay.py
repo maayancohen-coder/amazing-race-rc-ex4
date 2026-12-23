@@ -65,6 +65,12 @@ def profile_config(race=None, **override) -> ControllerConfig:
     return ControllerConfig(**kw)
 
 
+def detector_config():
+    """Today's real-car detector settings (config/profiles.json, "detector")."""
+    from src.lane_detector import DetectorConfig
+    return DetectorConfig(**json.loads(PROFILES.read_text(encoding="utf-8"))["real"].get("detector", {}))
+
+
 def lane_from_row(row) -> LaneResult:
     """The detector reading as it was saved in telemetry.csv."""
     n = int(_f(row, "n_dashes"))
@@ -80,7 +86,7 @@ def _video_lanes(run_dir, n_rows):
     cap = cv2.VideoCapture(str(Path(run_dir) / "original.mp4"))
     if not cap.isOpened():
         raise FileNotFoundError(f"{run_dir}/original.mp4 not found (the videos are not in git)")
-    detector = LaneDetector()
+    detector = LaneDetector(detector_config())
     for _ in range(n_rows):
         ok, frame = cap.read()
         if not ok:

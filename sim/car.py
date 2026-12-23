@@ -1,4 +1,5 @@
 """Car dynamics: a kinematic bicycle model driven by Wheel and Speed commands.
+(The real car's measured motion is in sim/real_car.py; Car uses it when cfg.measured is on.)
 
 Wheel: 0% = full left, 50% = straight, 100% = full right.
 Speed: 0% = stop, 100% = max forward speed, negative values = reverse
@@ -24,17 +25,28 @@ class CarState:
 
 
 class Car:
-    def __init__(self, cfg: CarConfig, x: float, y: float, heading: float):
+    def __init__(self, cfg: CarConfig, x: float, y: float, heading: float, rng=None):
         self.cfg = cfg
         self.state = CarState(x, y, heading)
+        self.real = None
+        if cfg.measured:
+            from sim.real_car import RealCarMotion
+            self.real = RealCarMotion(rng, vary=cfg.vary)
 
     @staticmethod
     def clamp_commands(wheel: float, speed: float, max_reverse: float = CarConfig.max_reverse):
         return min(max(wheel, 0.0), 100.0), min(max(speed, -max_reverse), 100.0)
 
-    def step(self, wheel: float, speed: float, dt: float) -> CarState:
+    def step(self, wheel: float, speed: float, dt: float, on_step=None) -> CarState:
+        """on_step(h, state) is called after every small step of the real car's motion."""
         cfg, st = self.cfg, self.state
         wheel, speed = self.clamp_commands(wheel, speed, cfg.max_reverse)
+        if self.real is not None:
+            self.real.command(wheel, speed)
+            self.real.move(st, dt, on_step)
+            st.steer = -math.atan(self.real.curve * cfg.wheelbase)
+            st.sliding = False
+            return st
 
         # Wheel > 50% steers right, which is a negative (clockwise) angle
         side = cfg.steer_right if wheel > 50.0 else cfg.steer_left
