@@ -312,3 +312,18 @@ Realistic simulator (class mat, 2 seeds x 60 s, `python -m src.compare_sim_real 
 | top 34 / corner 29 | 25.8, 23.9, 23.4, 24.7 | 0 | 2.0 |
 | top 37 / corner 29 | 24.9, 21.1, 23.5, 20.6 | 1 | 2.0 |
 | top 40 / corner 30 | 20.1, 20.0, 14.5, 17.9, 17.3, 19.3 | 3 | 3.0 |
+
+
+## Run 22:29, 9.1-11.4 s: the infield between two parts of the track (#43)
+
+* 9.13 s: 8 dashes, confidence 1.0, line at the far left: the car turned full left (a strong reading).
+* 9.58-11.26 s: no dashes; between two solid lines the detector drew their middle as the line ("boundaries",
+  confidence 0.70 - the CNF bar) while VIS was 0. The floor steering did not steer by it (no floor path: it
+  followed its memory of the line), but the memory held full left at 28 % for 1.7 s, because the "0.18 m" of
+  memory is measured with the motor model, which counted the distance slowly.
+* Changes: the real profile takes no middle from two solid lines (`middle_from_boundaries` false: two solids
+  without dashes between them are not a lane on this mat); the floor memory lasts at most
+  `floor_memory_seconds` 0.8 s, then the ordinary hold / search / give-up limits apply.
+* `FRAME` 396 vs video frame 264: the recording starts at camera frame 132 (first telemetry row), and RACE counts
+  from the start of the race, 7.4 s before the first recorded frame. Constant offsets, not a skew.
+* PROC 13.9 ms mean in 22:29 (21:23: 9.6 ms): the metric detector (floor maps, floor chain). FPS 23.2.

@@ -84,6 +84,10 @@ class DetectorConfig:
     # corridor_recover_frames frames in a row with dashes in view but no chain inside the corridor, the chain may
     # cross solid lines again (a momentary far segment, like run 01:29 frame 4532, is shorter than that).
     corridor_recover_frames: int = 8
+    # (#43) two solid lines with no dashes between them are not a lane on the real mat: run 22:29, 10.0-11.3 s the
+    # car was on the infield between two parts of the track and the middle of the two solids was drawn as the
+    # line with confidence 0.70. Off in the real profile; the simulator's tracks still use it.
+    middle_from_boundaries: bool = True
     on_road_check: bool = True       # (#38) dashes need mat above AND below them (see _on_road)
     on_road_fraction: float = 0.4
     on_road_reach: int = 45          # [px] only that close below the mat edge (objects stand at the end of the mat);
@@ -208,7 +212,7 @@ class LaneDetector:
             self._walled_out = 0
 
         left, right = self._split_boundaries(solids, chain, W)
-        fit, source = self._fit_middle(chain, left, right)
+        fit, source = self._fit_middle(chain, left, right, cfg.middle_from_boundaries)
 
         def to_frame(points):
             return [(float(x / scale), float((y + top) / scale)) for x, y in points]
@@ -1072,7 +1076,7 @@ class LaneDetector:
         return pick(left), pick(right)
 
     @staticmethod
-    def _fit_middle(chain, left, right):
+    def _fit_middle(chain, left, right, use_boundaries=True):
         if len(chain) >= 3:
             ys = np.array([c[1] for c in chain])
             xs = np.array([c[0] for c in chain])
@@ -1087,7 +1091,7 @@ class LaneDetector:
                 return np.array([0.0, 0.0, (x1 + x2) / 2]), "dashes"
             slope = (x2 - x1) / (y2 - y1)
             return np.array([0.0, slope, x1 - slope * y1]), "dashes"
-        if left and right:
+        if left and right and use_boundaries:
             l, r = np.array(left, float), np.array(right, float)
             y_lo, y_hi = max(l[:, 1].min(), r[:, 1].min()), min(l[:, 1].max(), r[:, 1].max())
             if y_hi - y_lo > 10:

@@ -130,3 +130,26 @@ def test_real_profile_default_speed():
     from src.replay import profile_config
     cfg = profile_config()
     assert cfg.max_speed == 34 and cfg.corner_speed == 29
+
+
+def test_real_profile_takes_no_middle_from_two_solid_lines():
+    # #43: run 22:29, 10.0-11.3 s - the infield between two parts of the track, two solids, no dashes
+    from src.replay import detector_config
+    assert detector_config().middle_from_boundaries is False
+    frame = np.full((360, 640, 3), PINK, np.uint8)
+    cv2.line(frame, (150, 359), (260, 200), (20, 20, 20), 7)
+    cv2.line(frame, (490, 359), (380, 200), (20, 20, 20), 7)
+    lane = LaneDetector(detector_config()).detect(frame)
+    assert lane.source != "boundaries" and lane.confidence < 0.5
+
+
+def test_floor_memory_is_bounded_in_time():
+    from src.controller import ControllerConfig
+    cfg = profile_config()
+    assert cfg.floor_reach > 0 and cfg.floor_memory_seconds <= 1.0
+    ctl = Controller(cfg)
+    ctl._from_memory.__func__                            # exists
+    ctl.floor.wheel_from_memory = lambda farthest: 0.0   # the model says: still within floor_memory
+    states = [ctl.step(LaneResult(found=False), 1 / 20).state for _ in range(40)]   # 2 s blind
+    held = sum(1 for s in states if s == "hold")
+    assert states[0] == "hold" and held <= int(cfg.floor_memory_seconds * 20) + 1 + int(cfg.hold_seconds * 20)
