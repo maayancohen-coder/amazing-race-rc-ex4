@@ -80,9 +80,26 @@ class ControllerConfig:
     # circle that leads to the point of the middle line this far away, for where the car is NOW (src/ground.py).
     floor_reach: float = 0.0         # [m]; 0 = off
     floor_memory: float = 0.15       # the line is lost: follow it as last seen for this distance [m]
-    floor_top: float = 0.16          # speed on a straight [m/s] ...
-    floor_corner: float = 0.06       # ... and at full lock. The throttle for it comes from the measured motor: a fixed
+    floor_memory_seconds: float = 0.8   # ... and at most this long (#43: run 22:29 held full left at 28 % for 2 s,
+                                     # the distance is estimated from the motor model and came slowly)
+    floor_top: float = 0.16          # (not used since #45: the speed comes from max_speed / corner_speed)
+    floor_corner: float = 0.06       # slowest speed in a curve [m/s]. The throttle for it comes from the measured motor: a fixed
                                      # Speed % almost stops the car in tight curves
+    # LAP 2+ SPEED FROM THE MAP (#59, off by default): with a learned, matched map, slow down BEFORE the curves the
+    # map shows in the next map_ahead meters (|bend| <= map_straight -> Top %, >= map_curve -> Corner %, linear
+    # between). Only while the map matches (correlation >= map_min_match), the loop runs >= low_fps frames/s, the
+    # delay p95 <= map_max_delay_ms and no loss longer than 0.5 s in the last map_quiet_s seconds; otherwise the
+    # lap 1 speed. Places where the line was lost > 0.3 s are remembered on the map (hazards) and count as curves.
+    map_speed: bool = False
+    map_ahead: float = 1.0           # [m]
+    map_straight: float = 0.3
+    map_curve: float = 0.6
+    map_min_match: float = 0.8
+    map_max_delay_ms: float = 240.0
+    map_quiet_s: float = 3.0
+    # THROTTLED PC (#59): below low_fps frames/s (smoothed) the speed is capped at Corner % - on 2026-12-24 the PC ran
+    # at 9-10 frames/s and the car left the track. 0 = off.
+    low_fps: float = 15.0
     floor_delay: float = 0.22        # age of the picture when the wheels react: video 0.19 + program and wheels [s]
 
     # video delay compensation: the picture is `latency` seconds old when it arrives
@@ -190,6 +207,11 @@ class Controller:
         self._commit_dir = 0.0       # turn commitment: direction of the last confident hard turn (-1 / +1)
         self._commit_time = 1e9      # seconds since that turn
         self._weak_run = 0           # weak readings in a row that agree (weak guide)
+        self._memory_time = 0.0      # seconds the floor memory has been followed since the line was last seen
+        self._clock = 0.0            # seconds since reset
+        self._fps = 0.0              # smoothed loop rate
+        self._delays = []            # last frames' delays [ms] (note_delay)
+        self._last_long_loss = -1e9  # when the line was last lost for more than 0.5 s
         self._weak_look = 0.0        # lookahead of the last weak reading
         self._commit_wheel = 50.0    # ... and the wheel then
         if self.floor is not None:
@@ -202,11 +224,59 @@ class Controller:
             self.floor.moved(self._last.wheel, self._last.speed, dt)
             if measured_speed is not None:
                 self.floor.measured(measured_speed, dt)
+        self._clock += dt
+        self._fps = 0.9 * self._fps + 0.1 / max(dt, 1e-3) if self._fps else 1.0 / max(dt, 1e-3)
         cmd = self._step(lane, dt)
         if cmd.state in ("drive", "hold", "search"):
             cmd = self._corridor_guard(cmd, lane)
+            cmd = self._health_cap(cmd)
+        if self.lost_time > 0.5:
+            self._last_long_loss = self._clock
+        self._mark_hazard()
         self._last = cmd
         return cmd
+
+    def note_delay(self, delay_ms: float):
+        """The race loop reports each frame's total delay (camera + frame age); the map speed needs its p95."""
+        self._delays.append(float(delay_ms))
+        del self._delays[:-100]
+
+    def _delay_p95(self) -> float:
+        return float(np.percentile(self._delays, 95)) if self._delays else 0.0
+
+    def _health_cap(self, cmd: Command) -> Command:
+        """A throttled PC (low frame rate): not faster than Corner %."""
+        cfg = self.cfg
+        if cfg.low_fps > 0 and self._fps and self._fps < cfg.low_fps and cmd.speed > cfg.corner_speed:
+            self._speed = min(self._speed, cfg.corner_speed)
+            return replace(cmd, speed=cfg.corner_speed)
+        return cmd
+
+    def _mark_hazard(self):
+        m = self.memory
+        if m is not None and m.ready and self.lost_time > 0.3:
+            m.mark_hazard()
+
+    def _map_ok(self) -> bool:
+        cfg, m = self.cfg, self.memory
+        return (cfg.map_speed and m is not None and m.ready and m.match >= cfg.map_min_match
+                and (cfg.low_fps <= 0 or self._fps >= cfg.low_fps)
+                and self._delay_p95() <= cfg.map_max_delay_ms
+                and self._clock - self._last_long_loss > cfg.map_quiet_s)
+
+    def _map_speed(self):
+        """Speed % the map allows for the next map_ahead meters, or None (not allowed to use the map now)."""
+        if not self._map_ok():
+            return None
+        cfg = self.cfg
+        _, bends = self.memory.upcoming(cfg.map_ahead)
+        if not len(bends):
+            return None
+        hardest = float(np.max(np.abs(bends)))
+        if self.memory.hazard_ahead(cfg.map_ahead):
+            hardest = max(hardest, cfg.map_curve)
+        share = float(np.clip((hardest - cfg.map_straight) / (cfg.map_curve - cfg.map_straight), 0.0, 1.0))
+        return cfg.max_speed + (min(cfg.corner_speed, cfg.max_speed) - cfg.max_speed) * share
 
     def _corridor_guard(self, cmd: Command, lane: LaneResult) -> Command:
         """Do not drive over the solid line in front of the car: turn to the open side early enough."""
@@ -246,6 +316,7 @@ class Controller:
             self._note_weak(lane)
             return self._weak_guide(self._lost(dt), dt)
         self._weak_run = 0
+        self._memory_time = 0.0
         if self.floor is not None and not lane.path:
             # only the solid lines (or a single point) are seen: a guess of the middle. The line as it was a moment
             # ago is better (right after a U-turn the guess turned the wheel full the other way)
@@ -363,21 +434,30 @@ class Controller:
         return self._last
 
     def _floor_speed(self) -> float:
-        """Speed % for this bend: slower in curves, but never so little throttle that the car stands still."""
+        """Speed % for this bend. The driver's own settings decide it (#45): Top % on a straight, Corner % at full
+        lock, in between by how hard the bend is - so --top-speed / --corner-speed, the Up / Down keys and the web
+        app's fields really change the speed. Before, floor_top (0.16 m/s = about 30 %) capped every straight, so
+        any top above ~30 % did nothing. Never so little throttle that the scrubbing wheels stop the car in a tight
+        curve (floor_corner [m/s] through the measured motor)."""
         from src.ground import speed_percent
         cfg = self.cfg
         hardest = 9.0                                    # full lock [1/m]
-        bend = min(abs(self.floor.bend), hardest)
-        speed = cfg.floor_top + (cfg.floor_corner - cfg.floor_top) * bend / hardest
-        return min(cfg.max_speed, speed_percent(speed / self.floor.scale, bend, self.floor.link))
+        share = min(abs(self.floor.bend), hardest) / hardest
+        wanted = cfg.max_speed + (min(cfg.corner_speed, cfg.max_speed) - cfg.max_speed) * share
+        moving = speed_percent(cfg.floor_corner / self.floor.scale, share * hardest, self.floor.link)
+        planned = self._map_speed()
+        if planned is not None:
+            wanted = min(wanted, planned)            # lap 2+: slow down before the curves the map shows
+        return max(wanted, moving)
 
     def _from_memory(self, dt: float):
         """The line is not seen, but it was a moment ago: keep following it as it was (state "hold")."""
         if self.floor is None:
             return None
         wheel = self.floor.wheel_from_memory(self.cfg.floor_memory)
-        if wheel is None:
-            return None
+        self._memory_time += dt
+        if wheel is None or self._memory_time > self.cfg.floor_memory_seconds:
+            return None                           # (#43) then the ordinary hold / search / give-up with their limits
         self.lost_frames, self.lost_time = 0, 0.0
         self._wheel_at_loss, self._last_side = wheel, (wheel - 50.0) / 50.0
         self._speed = min(self._floor_speed(), self._speed + self.cfg.accel_per_second * dt)
