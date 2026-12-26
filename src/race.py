@@ -140,6 +140,8 @@ class Race:
         process_ms = (time.perf_counter() - start) * 1000
         age_ms = (time.monotonic() - frame.received) * 1000 if frame.received is not None else process_ms
         timing = self.vehicle.timing(age_ms)
+        if "delay_ms" in timing:
+            self.controller.note_delay(timing["delay_ms"])
         self.controller.cfg.latency = self.vehicle.compensation_s
         if self.armed:
             save_if_learned(self.memory)
@@ -213,7 +215,10 @@ class Race:
                 out = self.recorder.dir
                 info = {**self.vehicle.describe(), "started": self.started_at.isoformat(timespec="seconds"),
                         "driving_mode": self.controller.cfg.mode, "top_speed": self.controller.cfg.max_speed,
-                        "corner_speed": self.controller.cfg.corner_speed, "frames": self.frames_recorded}
+                        "corner_speed": self.controller.cfg.corner_speed, "frames": self.frames_recorded,
+                        # the A/B settings of this run (#59): which variant it was
+                        "wall_guard": self.controller.cfg.wall_guard, "map_speed": self.controller.cfg.map_speed,
+                        "low_fps": self.controller.cfg.low_fps}
                 (out / "race.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
                 self.vehicle.save_extras(out)
                 self.recorder.close()            # also writes events.csv + summary.json

@@ -295,6 +295,25 @@ The profile's top speed is 28 now, the speed of these drives. To go back to the 
   a constant offset, not a skew.
 * Delay 199 ms mean = camera glass-to-glass 188 ms + frame age 10.7 ms (summary.json).
 
+## Speed under the driver's control (#45, 2026-12-23)
+
+Run 15:13 drove at an almost constant 28 % (top 28): with the floor steering, the speed came from `floor_top`
+(0.16 m/s, about 30 %), so a higher `--top-speed`, the Up key or the web app's Top % changed nothing above ~30 %.
+Now `_floor_speed` uses the driver's settings: Top % on a straight, Corner % at full lock, in between by the bend,
+and never less throttle than keeps the car moving in a tight curve (`floor_corner` through the motor model).
+Real profile: top 34, corner 29.
+
+Realistic simulator (class mat, 2 seeds x 60 s, `python -m src.compare_sim_real --seeds 2 --seconds 60`):
+
+| setting | lap times [s] | off track | laps/min |
+|---|---|---|---|
+| before, top 28 (as 15:13) | 35.8, 33.9 | 0 | 1.0 |
+| top 28 / corner 26 | 36.8, 35.0 | 0 | 1.0 |
+| top 34 / corner 29 | 25.8, 23.9, 23.4, 24.7 | 0 | 2.0 |
+| top 37 / corner 29 | 24.9, 21.1, 23.5, 20.6 | 1 | 2.0 |
+| top 40 / corner 30 | 20.1, 20.0, 14.5, 17.9, 17.3, 19.3 | 3 | 3.0 |
+
+
 ## Run 22:29, 9.1-11.4 s: the infield between two parts of the track (#43)
 
 * 9.13 s: 8 dashes, confidence 1.0, line at the far left: the car turned full left (a strong reading).
@@ -308,3 +327,35 @@ The profile's top speed is 28 now, the speed of these drives. To go back to the 
 * `FRAME` 396 vs video frame 264: the recording starts at camera frame 132 (first telemetry row), and RACE counts
   from the start of the race, 7.4 s before the first recorded frame. Constant offsets, not a skew.
 * PROC 13.9 ms mean in 22:29 (21:23: 9.6 ms): the metric detector (floor maps, floor chain). FPS 23.2.
+
+## A/B protocol tools and lap 2+ map speed (#59, 2026-12-26)
+
+* `python -m src.drive --vehicle real --record --set NAME=VALUE ...` sets controller values for one run
+  (B2: `--set wall_guard=0`, B3: `--set map_speed=true`). race.json now records `wall_guard`, `map_speed`, `low_fps`.
+* `python -m src.ab_report A=results/... B1=results/... --out results/ab_<date>` prints / writes the A/B table with
+  pass/fail (boundaries_only_frames 0, wheel jumps <= 2/min, lost <= A + 2 and <= 12 %, no loss > 1 s, DLY p95 <= 240,
+  FPS >= 20, no stop). The real car has no lap counter yet (#47), so lap_time_s stays empty for real runs.
+* Lap 2+ (`map_speed`, off by default): `_floor_speed()` takes min(driver speed, map speed), the map speed is Top %
+  when the next `map_ahead` 1.0 m of the learned bend profile is below `map_straight` 0.3, Corner % above
+  `map_curve` 0.6 or at a hazard, linear between. Only when the map is ready and matches (`TrackMemory.match` >= 0.8),
+  FPS >= `low_fps`, delay p95 <= 240 ms and no loss > 0.5 s in the last 3 s. Hazards: map positions where the line was
+  lost > 0.3 s (`TrackMemory.mark_hazard`, saved in maps/<name>.json).
+* Throttled PC: below `low_fps` 15 frames/s the speed is capped at Corner % (24 Dec: 9-10 frames/s, car left the track).
+
+Realistic simulator, class mat, 2 seeds x 90 s:
+
+| setting | lap times [s] | lane departures | off track / put back |
+|---|---|---|---|
+| top 37 / corner 30 | 21.2 19.8 19.5 19.3 / 19.0 19.6 17.6 19.2 | 12 | 0 / 0 |
+| top 37 / corner 30 + map | 21.2 20.3 20.8 22.6 / 19.0 20.7 20.0 21.1 | 7 | 0 / 0 |
+| top 42 / corner 30 | 20.2 17.3 17.2 16.7 / 17.6 16.8 16.4 18.3 16.8 | 13 | 1 / 2 |
+| top 42 / corner 30 + map | 20.2 17.8 20.5 18.6 / 17.6 17.7 18.9 19.0 | 6 | 0 / 0 |
+
+## Run 2026-12-26 16:23: last right turn, the floor memory straightened up (#62)
+
+15.7-16.0 s the line got weak (one dash) entering the right turn, wheel 63 -> 80. 15.9-17.9 s HOLD on the floor
+memory at 28 % for 2 s, the wheel going 80 -> 66 (straightening up inside the turn), while three weak readings at
++0.87..+0.98 (the line far right) were ignored because the memory came first. From 18 s the car was off the mat,
+stuck at the edge (identical pictures for 5 s). Fixes: steady weak readings (weak guide, 3 frames) now come before the
+memory; in a turn the memory never turns less than the wheel at the loss; with #43 the memory lasts at most 0.8 s.
+Realistic simulator 34/29, 2 x 90 s: the same with and without this change (seed 1 left the track twice in both).
