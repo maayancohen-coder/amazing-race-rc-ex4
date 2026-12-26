@@ -136,6 +136,12 @@ class ControllerConfig:
     turn_lock_frames: int = 2
     turn_lock_end: float = 0.3
     turn_lock_seconds: float = 1.5
+    # SLOW VIDEO (#65): a gap between two frames longer than slow_frame_gap [s] means the car drove blind for that
+    # long (run 2026-12-26 21:59, frames 342-355: gaps of 0.15-0.48 s with 8-22 ms processing, i.e. the video
+    # stream, not the computer). Not faster than the corner speed until slow_frame_recover normal frames in a row.
+    # 0 = off; on in the real profile
+    slow_frame_gap: float = 0.0
+    slow_frame_recover: int = 3
     wall_guard: float = 0.0
     wall_steer: float = 0.5
     wall_open: float = 0.3           # the corridor must open clearly to one side (|open_side| at least this)
@@ -207,6 +213,7 @@ class Controller:
         self._lock_dir = 0.0         # locked turn direction (-1 / +1), 0 = no lock
         self._lock_steer = 0.0       # the least the wheel turns toward it (0..1)
         self._lock_time = 0.0
+        self._slow_left = 0          # slow video: normal frames still needed before full speed again
         if self.floor is not None:
             self.floor.reset()
 
@@ -221,8 +228,25 @@ class Controller:
         cmd = self._step(lane, dt)
         if cmd.state in ("drive", "hold", "search"):
             cmd = self._corridor_guard(cmd, lane)
+            cmd = self._slow_video(cmd, dt)
         self._last = cmd
         return cmd
+
+    def _slow_video(self, cmd: Command, dt: float) -> Command:
+        """Frames arrive late: not faster than a corner until they arrive normally again (#65)."""
+        cfg = self.cfg
+        if cfg.slow_frame_gap <= 0:
+            return cmd
+        if dt > cfg.slow_frame_gap:
+            self._slow_left = cfg.slow_frame_recover
+        elif self._slow_left > 0:
+            self._slow_left -= 1
+            if self._slow_left == 0:
+                return cmd
+        if self._slow_left <= 0 or cmd.speed <= cfg.corner_speed:
+            return cmd
+        self._speed = min(self._speed, cfg.corner_speed)
+        return replace(cmd, speed=cfg.corner_speed)
 
     def _corridor_guard(self, cmd: Command, lane: LaneResult) -> Command:
         """Do not drive over the solid line in front of the car: turn to the open side early enough."""
