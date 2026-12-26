@@ -142,6 +142,16 @@ class ControllerConfig:
     # 0 = off; on in the real profile
     slow_frame_gap: float = 0.0
     slow_frame_recover: int = 3
+    # STALL GUARD (#65): the car is told to move, the wheel is turned hard, but the camera shows it standing
+    # still (median measured speed under stall_speed [m/s] for stall_seconds) -> add throttle, stall_ramp %/s,
+    # at most stall_boost % above the normal speed; back to normal as soon as it moves. Runs 2026-12-26 16:59 and
+    # 22:54: full lock to the right side, 29-36 %, the car stood 4-8 s (weak battery + tyre scrub at full lock).
+    # 0 = off; on in the real profile. Needs measured_speed (the floor model's speed meter).
+    stall_speed: float = 0.0
+    stall_seconds: float = 0.6
+    stall_wheel: float = 0.5         # only when |steer| is at least this (0..1)
+    stall_boost: float = 8.0
+    stall_ramp: float = 10.0
     wall_guard: float = 0.0
     wall_steer: float = 0.5
     wall_open: float = 0.3           # the corridor must open clearly to one side (|open_side| at least this)
@@ -214,6 +224,9 @@ class Controller:
         self._lock_steer = 0.0       # the least the wheel turns toward it (0..1)
         self._lock_time = 0.0
         self._slow_left = 0          # slow video: normal frames still needed before full speed again
+        self._stall_seen = []        # stall guard: (age [s], measured speed) of the last stall_seconds
+        self._boost = 0.0            # extra throttle now [%]
+        self._stall_time = 0.0       # seconds the car has been standing while told to move
         if self.floor is not None:
             self.floor.reset()
 
@@ -229,8 +242,31 @@ class Controller:
         if cmd.state in ("drive", "hold", "search"):
             cmd = self._corridor_guard(cmd, lane)
             cmd = self._slow_video(cmd, dt)
+        cmd = self._stall_guard(cmd, dt, measured_speed)
         self._last = cmd
         return cmd
+
+    def _stall_guard(self, cmd: Command, dt: float, measured_speed) -> Command:
+        """Told to move, turning hard, standing still: a little more throttle until it moves (#65)."""
+        cfg = self.cfg
+        if cfg.stall_speed <= 0 or measured_speed is None:
+            return cmd
+        window = 0.4                                 # noisy meter: the median of the last 0.4 s
+        self._stall_seen = [(age + dt, v) for age, v in self._stall_seen if age + dt <= window]
+        self._stall_seen.append((0.0, float(measured_speed)))
+        median = float(np.median([v for _, v in self._stall_seen]))
+        hard = abs(cmd.wheel - 50.0) / 50.0 >= cfg.stall_wheel
+        if cmd.state in ("drive", "hold", "search") and cmd.speed > 0 and hard and median < cfg.stall_speed:
+            self._stall_time += dt
+        else:
+            self._stall_time = 0.0
+        if self._stall_time >= cfg.stall_seconds:
+            self._boost = min(cfg.stall_boost, self._boost + cfg.stall_ramp * dt)
+        else:
+            self._boost = 0.0
+        if self._boost <= 0:
+            return cmd
+        return replace(cmd, speed=min(100.0, cmd.speed + self._boost))
 
     def _slow_video(self, cmd: Command, dt: float) -> Command:
         """Frames arrive late: not faster than a corner until they arrive normally again (#65)."""
