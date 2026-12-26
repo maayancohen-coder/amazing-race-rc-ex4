@@ -1,0 +1,15 @@
+{
+  "mode": "sim",
+  "track": "class_mat",
+  "style": "class_mat",
+  "obstacles": false,
+  "simulated_latency_ms": 188.0,
+  "simulated_car": "real",
+  "seed": 0,
+  "rescues": 0,
+  "started": "2026-12-24T12:51:18",
+  "driving_mode": "center",
+  "top_speed": 28.0,
+  "corner_speed": 26.0,
+  "frames": 1395
+}

@@ -184,3 +184,35 @@ def test_detector_and_controller_know_nothing_about_the_vehicle():
     for module in ("src/controller.py", "src/lane_detector.py"):
         text = (Path(__file__).resolve().parent.parent / module).read_text(encoding="utf-8")
         assert "vehicle" not in text.lower() and "SimVehicle" not in text
+
+
+def test_real_race_ends_after_the_time_limit_and_pauses_do_not_count():
+    """FR-24: the clock runs only while the car is driving."""
+    link = FakeLink()
+    clock = iter(range(10_000))
+    link.read = lambda timeout=2.0: (link.sim.render(), next(clock) * 0.1, 1)     # 10 pictures per second
+    race = Race(real_vehicle(link), ControllerConfig(max_speed=40, corner_speed=26))
+    race.time_limit = 1.0
+    for _ in range(30):
+        race.step()                      # paused: the race has not started
+    assert not race.finished and race.driven_s == 0
+    race.arm()
+    for _ in range(5):
+        race.step()
+    race.pause()
+    for _ in range(30):
+        race.step()
+    assert not race.finished
+    race.arm()
+    for _ in range(6):
+        race.step()
+    assert race.finished
+
+
+def test_no_time_limit_by_default_and_seconds_works_for_both_vehicles():
+    assert not parse_args(["--vehicle", "real"]).seconds
+    assert parse_args(["--vehicle", "real", "--seconds", "60"]).seconds == 60
+    assert parse_args(["--track", "oval", "--seconds", "60"]).seconds == 60
+    args = parse_args(["--vehicle", "real", "--seconds", "60"])
+    race = build_race(args, real_vehicle())
+    assert race.time_limit == 60

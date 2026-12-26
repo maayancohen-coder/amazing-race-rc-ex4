@@ -1,0 +1,68 @@
+{
+  "target": "controller",
+  "seed": 0,
+  "generations": 3,
+  "children": 5,
+  "real_car": true,
+  "training": {
+    "before": 2.661,
+    "after": 2.918
+  },
+  "validation": {
+    "before": 2.74,
+    "after": 2.826,
+    "runs": {
+      "oval white seed 10": [
+        4.265,
+        4.685
+      ],
+      "wavy pink seed 11": [
+        3.251,
+        2.676
+      ],
+      "chicane white seed 12": [
+        3.32,
+        3.67
+      ],
+      "chicane pink_lines seed 13": [
+        3.311,
+        3.677
+      ],
+      "serpentine white seed 14": [
+        1.578,
+        1.744
+      ],
+      "serpentine pink seed 15": [
+        0.714,
+        0.506
+      ]
+    }
+  },
+  "changed": {
+    "k_offset": {
+      "before": 0.5,
+      "after": 0.906
+    },
+    "k_derivative": {
+      "before": 0.04,
+      "after": 0.036
+    },
+    "corner_speed": {
+      "before": 26.0,
+      "after": 39.405
+    },
+    "brake_per_meter": {
+      "before": 45.0,
+      "after": 35.967
+    },
+    "outside": {
+      "before": 0.4,
+      "after": 0.328
+    },
+    "inside": {
+      "before": 0.3,
+      "after": 0.185
+    }
+  },
+  "verdict": "ADOPT"
+}

@@ -1,0 +1,21 @@
+track,style,passed,laps,lap_times,best_lap,violations,max_offset_cm,slide_frames,search_frames,learned_m,true_m,seconds
+chicane,black,True,2,10.30 9.23,9.23,none,3.2,63,0,7.4,7.67,17
+oval,black,True,2,8.17 6.93,6.93,none,3.1,52,0,5.8,5.93,13
+serpentine,black,True,2,20.53 18.53,18.53,none,5.9,153,8,14.85,15.35,34
+wavy,black,True,2,10.23 9.23,9.23,none,3.2,58,0,7.55,7.7,17
+chicane,pink,False,2,10.03 55.67,10.03,"4 (lane departure 2, off track 1, wrong way 1)",38.7,134,54,7.35,7.67,57
+oval,pink,True,2,8.07 7.07,7.07,none,3.7,50,0,5.8,5.93,14
+serpentine,pink,False,2,57.00 23.07,23.07,"26 (lane departure 12, off track 4, wrong way 10)",86.4,244,363,,15.35,74
+wavy,pink,False,2,33.13 9.43,9.43,"4 (lane departure 2, off track 1, wrong way 1)",33.4,65,59,,7.7,39
+chicane,pink_lines,True,2,10.20 8.97,8.97,none,7.4,96,0,7.6,7.67,17
+oval,pink_lines,True,2,7.93 6.80,6.8,none,6.5,70,0,5.8,5.93,13
+serpentine,pink_lines,False,2,19.90 146.37,19.9,"8 (lane departure 4, off track 1, wrong way 3)",32.7,879,122,15.05,15.35,144
+wavy,pink_lines,True,2,10.07 8.97,8.97,none,6.8,80,0,7.55,7.7,17
+chicane,pink_mat,True,2,10.20 8.77,8.77,none,7.8,85,0,7.6,7.67,17
+oval,pink_mat,True,2,7.87 6.83,6.83,none,6.4,71,0,5.75,5.93,13
+serpentine,pink_mat,True,2,20.07 18.37,18.37,none,8.0,225,0,15.0,15.35,34
+wavy,pink_mat,False,2,32.77 9.20,9.2,"5 (lane departure 3, wrong way 2)",20.6,186,41,,7.7,37
+chicane,white,True,2,10.20 8.90,8.9,none,7.5,62,0,7.4,7.67,17
+oval,white,True,2,8.00 6.90,6.9,none,7.1,75,0,5.75,5.93,13
+serpentine,white,True,2,19.70 18.57,18.57,none,7.3,213,0,15.1,15.35,34
+wavy,white,True,2,10.17 9.03,9.03,none,7.8,107,0,7.5,7.7,17

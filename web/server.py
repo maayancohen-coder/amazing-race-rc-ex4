@@ -77,6 +77,11 @@ def race_argv(options: dict) -> list:
             if not 5 <= value <= profile["max_speed"]:
                 raise ValueError(f"{key} must be 5..{profile['max_speed']:.0f}")
             argv += [flag, f"{value:g}"]
+    seconds = _number(options.get("seconds") or 0, "seconds")
+    if not 0 <= seconds <= 600:
+        raise ValueError("seconds must be 0..600")
+    if seconds:
+        argv += ["--seconds", f"{seconds:g}"]
     if vehicle == "sim":
         track = options.get("track") or "oval"
         if track not in Track.available():

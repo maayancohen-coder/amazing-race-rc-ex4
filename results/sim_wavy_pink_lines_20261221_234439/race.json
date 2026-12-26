@@ -1,0 +1,12 @@
+{
+  "mode": "sim",
+  "track": "wavy",
+  "style": "pink_lines",
+  "obstacles": false,
+  "simulated_latency_ms": 0.0,
+  "started": "2026-12-21T23:44:39",
+  "driving_mode": "racing",
+  "top_speed": 100.0,
+  "corner_speed": 55.0,
+  "frames": 1802
+}

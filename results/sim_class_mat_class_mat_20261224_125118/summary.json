@@ -1,0 +1,25 @@
+{
+  "frames": 1395,
+  "duration_s": 60.04,
+  "fps": 23.2,
+  "mean_speed": 27.3,
+  "line_lost": 39,
+  "lost_percent": 27.5,
+  "longest_loss_s": 3.54,
+  "wheel_full_lock": 9,
+  "stops": 0,
+  "violations": 2,
+  "low_confidence_percent": 18.3,
+  "states": {
+    "drive": 1011,
+    "hold": 363,
+    "search": 21
+  },
+  "mean_process_ms": 28.8,
+  "mean_delay_ms": 217.0,
+  "wall_close_percent": 68.5,
+  "mean_frame_age_ms": 28.8,
+  "pauses_s": 0,
+  "laps": 1,
+  "mode": "sim"
+}

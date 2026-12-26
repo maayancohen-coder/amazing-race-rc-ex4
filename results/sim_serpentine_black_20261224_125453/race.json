@@ -1,0 +1,15 @@
+{
+  "mode": "sim",
+  "track": "serpentine",
+  "style": "black",
+  "obstacles": false,
+  "simulated_latency_ms": 0.0,
+  "simulated_car": "ideal",
+  "seed": 0,
+  "rescues": 0,
+  "started": "2026-12-24T12:54:53",
+  "driving_mode": "racing",
+  "top_speed": 100.0,
+  "corner_speed": 55.0,
+  "frames": 1802
+}
