@@ -126,6 +126,16 @@ class ControllerConfig:
     # of it. When the solid line (or the mat edge) straight ahead is closer than wall_guard (0..1 of the picture
     # height, 0 = off), turn toward the side where the corridor opens, at least wall_steer, more when closer
     # (real run 2026-12-22 01:29, frames 3099-3111: weak readings eased the turn and the car drove at the edge)
+    # TURN ENTRY (#65): steady far dashes show a hard turn (|lookahead| > turn_lock) to the same side for
+    # turn_lock_frames frames in a row -> a weak reading (fewer than 3 dashes or low confidence) may not turn the
+    # wheel LESS toward that side. Released when steady dashes show the turn ended (|lookahead| < turn_lock_end) or
+    # went the other way, or after turn_lock_seconds. 0 = off; the real car turns it on in config/profiles.json
+    # (run 2026-12-26 21:59, frames 308-324: one near dash took the wheel 79 -> 58 in a right curve, the car
+    # reached the outer solid line late and left the mat)
+    turn_lock: float = 0.0
+    turn_lock_frames: int = 2
+    turn_lock_end: float = 0.3
+    turn_lock_seconds: float = 1.5
     wall_guard: float = 0.0
     wall_steer: float = 0.5
     wall_open: float = 0.3           # the corridor must open clearly to one side (|open_side| at least this)
@@ -192,6 +202,11 @@ class Controller:
         self._weak_run = 0           # weak readings in a row that agree (weak guide)
         self._weak_look = 0.0        # lookahead of the last weak reading
         self._commit_wheel = 50.0    # ... and the wheel then
+        self._far_run = 0            # turn entry: steady frames in a row with a hard turn to one side
+        self._far_dir = 0.0
+        self._lock_dir = 0.0         # locked turn direction (-1 / +1), 0 = no lock
+        self._lock_steer = 0.0       # the least the wheel turns toward it (0..1)
+        self._lock_time = 0.0
         if self.floor is not None:
             self.floor.reset()
 
@@ -202,6 +217,7 @@ class Controller:
             self.floor.moved(self._last.wheel, self._last.speed, dt)
             if measured_speed is not None:
                 self.floor.measured(measured_speed, dt)
+        self._lock_time += dt                    # turn entry lock (#65): also counts while the line is lost
         cmd = self._step(lane, dt)
         if cmd.state in ("drive", "hold", "search"):
             cmd = self._corridor_guard(cmd, lane)
@@ -318,6 +334,7 @@ class Controller:
                 raw = (wheel - 50.0) / 50.0
         steer = float(np.clip(raw, -1.0, 1.0))
         weak = len(lane.dashes) < 3 or lane.confidence < 0.8
+        steer = self._turn_entry(lane, steer, weak, dt)
         committed = self._commit_dir != 0 and self._commit_time <= cfg.commit_seconds
         if committed and weak and np.sign(steer) == -self._commit_dir and abs(steer) >= cfg.commit_turn:
             # a weak reading wants a hard turn the OTHER way in the middle of a committed turn: keep turning
@@ -361,6 +378,31 @@ class Controller:
         if self._trusted_time == 0.0:
             self._trusted_wheel, self._trusted_side = wheel, self._last_side
         return self._last
+
+    def _turn_entry(self, lane: LaneResult, steer: float, weak: bool, dt: float) -> float:
+        """Keep a confirmed turn: a weak reading does not straighten the wheel (#65)."""
+        cfg = self.cfg
+        if cfg.turn_lock <= 0:
+            return steer
+        steady = not weak and lane.source == "dashes"
+        if self._lock_dir:
+            if self._lock_time > cfg.turn_lock_seconds:
+                self._lock_dir = 0.0                                      # at most this long
+            elif steady and lane.lookahead * self._lock_dir < cfg.turn_lock_end:
+                self._lock_dir = 0.0                                      # the turn ended, or goes the other way
+        if steady and abs(lane.lookahead) > cfg.turn_lock:
+            side = float(np.sign(lane.lookahead))
+            self._far_run = self._far_run + 1 if side == self._far_dir else 1
+            self._far_dir = side
+        elif steady:
+            self._far_run, self._far_dir = 0, 0.0
+        if steady and self._far_run >= cfg.turn_lock_frames and steer * self._far_dir > 0:
+            self._lock_dir, self._lock_time, self._lock_steer = self._far_dir, 0.0, abs(steer)
+        elif self._lock_dir and steady and steer * self._lock_dir > 0:
+            self._lock_steer = abs(steer)                                 # steady readings may ease the turn
+        if self._lock_dir and weak and steer * self._lock_dir < self._lock_steer:
+            steer = self._lock_dir * self._lock_steer
+        return steer
 
     def _floor_speed(self) -> float:
         """Speed % for this bend: slower in curves, but never so little throttle that the car stands still."""
