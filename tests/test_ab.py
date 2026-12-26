@@ -104,3 +104,13 @@ def test_steady_weak_readings_beat_the_memory():
                                    offset=look, far=look)
     cmds = [ctl.step(weak(0.87 + 0.04 * i), 1 / 20) for i in range(4)]
     assert cmds[-1].wheel > 90                                # the weak guide turns toward the dash at +0.9
+
+
+def test_map_active_and_fallbacks_are_counted():
+    curve = [0.0] * 10 + [0.9] * 30 + [0.0] * 160
+    ctl = floor_controller(ready_map(curve))
+    ctl._floor_speed()
+    assert ctl.map_active and ctl.map_fallbacks == 0
+    ctl.memory.match = 0.4                                  # the map stops matching
+    ctl._floor_speed()
+    assert not ctl.map_active and ctl.map_fallbacks == 1

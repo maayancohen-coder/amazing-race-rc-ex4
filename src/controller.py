@@ -213,6 +213,9 @@ class Controller:
         self._fps = 0.0              # smoothed loop rate
         self._delays = []            # last frames' delays [ms] (note_delay)
         self._last_long_loss = -1e9  # when the line was last lost for more than 0.5 s
+        self.map_active = False      # (#63) the map speed was used for this frame
+        self.map_fallbacks = 0       # times the map speed had to be given up (match / FPS / delay / loss)
+        self._map_was_ok = False
         self._weak_look = 0.0        # lookahead of the last weak reading
         self._commit_wheel = 50.0    # ... and the wheel then
         if self.floor is not None:
@@ -267,7 +270,12 @@ class Controller:
 
     def _map_speed(self):
         """Speed % the map allows for the next map_ahead meters, or None (not allowed to use the map now)."""
-        if not self._map_ok():
+        ok = self._map_ok()
+        if self._map_was_ok and not ok:
+            self.map_fallbacks += 1                  # (#63) back to the lap 1 speed
+        self._map_was_ok = ok
+        self.map_active = ok
+        if not ok:
             return None
         cfg = self.cfg
         _, bends = self.memory.upcoming(cfg.map_ahead)

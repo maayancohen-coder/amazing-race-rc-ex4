@@ -17,7 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
-KEYS = ["lost_percent", "lap_time_s", "boundaries_only_frames", "wheel_jumps_gt50_per_min", "lost_episodes_over_1s",
+KEYS = ["lost_percent", "lap_time_s", "map_active_percent", "map_fallbacks", "boundaries_only_frames", "wheel_jumps_gt50_per_min", "lost_episodes_over_1s",
         "stops", "frame_age_ms", "DLY_p95", "FPS_mean", "mean_speed", "top_speed"]
 
 
@@ -41,11 +41,21 @@ def measure(run_dir) -> dict:
         if is_lost:
             episodes.append(t[min(group[-1] + 1, len(t) - 1)] - t[group[0]])
     laps = [float(r["lap_time"]) for r in rows if r.get("lap_time") not in (None, "", "0", "0.0")]
+    if not laps:
+        try:                                     # the real car: first lap measured from the video (src/measure_laps)
+            from src.measure_laps import measure as measure_laps
+            lap = measure_laps(run_dir)["lap_s"]
+            laps = [lap] if lap else []
+        except (SystemExit, Exception):
+            laps = []
+    has_map = rows[0].get("map_active") not in (None, "")
     stops = sum(1 for a, b in zip(states, states[1:]) if b == "stop" and a != "stop")
     return {
         "run": run_dir.name,
         "lost_percent": round(100 * sum(lost) / max(sum(driving), 1), 1),
-        "lap_time_s": round(min(laps), 1) if laps else None,      # the real car has no lap counter yet (#47)
+        "lap_time_s": round(min(laps), 1) if laps else None,      # real car: first lap from the video
+        "map_active_percent": round(100 * float(np.nanmean(_col(rows, "map_active"))), 1) if has_map else None,
+        "map_fallbacks": int(np.nanmax(_col(rows, "map_fallbacks"))) if has_map else None,
         "boundaries_only_frames": sum(1 for r in rows if r.get("source") == "boundaries"),
         "wheel_jumps_gt50_per_min": round(int(np.sum(np.abs(np.diff(wheel)) > 50)) / minutes, 2),
         "lost_episodes_over_1s": sum(1 for e in episodes if e > 1.0),
