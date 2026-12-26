@@ -79,3 +79,28 @@ def test_ab_report_on_two_recorded_runs():
     b1 = runs[1][1]
     assert b1["lost_percent"] == 7.9 and b1["boundaries_only_frames"] == 97
     assert "boundaries_only_frames > 0" in b1["fails"]
+
+
+def _memory_controller():
+    ctl = Controller(profile_config())
+    ctl.floor.wheel_from_memory = lambda farthest: 66.0      # the memory wants to straighten up
+    return ctl
+
+
+def test_memory_never_turns_less_than_at_the_loss():
+    # #62: run 16:23, 15.9-17.9 s - the memory went 80 -> 66 inside the right turn
+    from src.controller import Command
+    ctl = _memory_controller()
+    ctl._last = Command(80.0, 28.0, "drive")
+    cmd = ctl.step(LaneResult(found=False), 1 / 20)
+    assert cmd.state == "hold" and cmd.wheel >= 80
+
+
+def test_steady_weak_readings_beat_the_memory():
+    from src.controller import Command
+    ctl = _memory_controller()
+    ctl._last = Command(80.0, 28.0, "drive")
+    weak = lambda look: LaneResult(found=True, confidence=0.37, source="dashes", dashes=[(0, 0)], lookahead=look,
+                                   offset=look, far=look)
+    cmds = [ctl.step(weak(0.87 + 0.04 * i), 1 / 20) for i in range(4)]
+    assert cmds[-1].wheel > 90                                # the weak guide turns toward the dash at +0.9

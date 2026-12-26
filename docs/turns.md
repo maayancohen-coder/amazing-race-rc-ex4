@@ -350,3 +350,12 @@ Realistic simulator, class mat, 2 seeds x 90 s:
 | top 37 / corner 30 + map | 21.2 20.3 20.8 22.6 / 19.0 20.7 20.0 21.1 | 7 | 0 / 0 |
 | top 42 / corner 30 | 20.2 17.3 17.2 16.7 / 17.6 16.8 16.4 18.3 16.8 | 13 | 1 / 2 |
 | top 42 / corner 30 + map | 20.2 17.8 20.5 18.6 / 17.6 17.7 18.9 19.0 | 6 | 0 / 0 |
+
+## Run 2026-12-26 16:23: last right turn, the floor memory straightened up (#62)
+
+15.7-16.0 s the line got weak (one dash) entering the right turn, wheel 63 -> 80. 15.9-17.9 s HOLD on the floor
+memory at 28 % for 2 s, the wheel going 80 -> 66 (straightening up inside the turn), while three weak readings at
++0.87..+0.98 (the line far right) were ignored because the memory came first. From 18 s the car was off the mat,
+stuck at the edge (identical pictures for 5 s). Fixes: steady weak readings (weak guide, 3 frames) now come before the
+memory; in a turn the memory never turns less than the wheel at the loss; with #43 the memory lasts at most 0.8 s.
+Realistic simulator 34/29, 2 x 90 s: the same with and without this change (seed 1 left the track twice in both).

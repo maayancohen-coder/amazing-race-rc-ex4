@@ -208,6 +208,7 @@ class Controller:
         self._commit_time = 1e9      # seconds since that turn
         self._weak_run = 0           # weak readings in a row that agree (weak guide)
         self._memory_time = 0.0      # seconds the floor memory has been followed since the line was last seen
+        self._memory_wheel0 = 50.0   # the wheel when the floor memory started
         self._clock = 0.0            # seconds since reset
         self._fps = 0.0              # smoothed loop rate
         self._delays = []            # last frames' delays [ms] (note_delay)
@@ -310,10 +311,14 @@ class Controller:
             # it is smoother and more repeatable from lap to lap than the raw camera signal
             self.memory.update(dt, self._last.speed, (self._last.wheel - 50.0) / 50.0 if seen else None)
         if not seen:
-            remembered = self._from_memory(dt)
-            if remembered is not None:
-                return remembered
             self._note_weak(lane)
+            # (#62) weak readings that agree with each other show where the line went: they beat the memory
+            # (run 2026-12-26 16:23, 16.35-16.45 s: one dash at +0.9 for three frames, the memory steered on 78 and
+            # straightened up, the car left the mat)
+            if not self._weak_ready():
+                remembered = self._from_memory(dt)
+                if remembered is not None:
+                    return remembered
             return self._weak_guide(self._lost(dt), dt)
         self._weak_run = 0
         self._memory_time = 0.0
@@ -455,7 +460,15 @@ class Controller:
         if self.floor is None:
             return None
         wheel = self.floor.wheel_from_memory(self.cfg.floor_memory)
+        if self._memory_time == 0.0:
+            self._memory_wheel0 = self._last.wheel       # the turn when the line was lost
         self._memory_time += dt
+        if wheel is not None:
+            # (#62) in a turn the memory may turn MORE, never less than when the line was lost: on 16:23 it went
+            # 80 -> 66 in 2 s while the turn went on, and the car straightened up off the mat
+            side = np.sign(self._memory_wheel0 - 50.0)
+            if side and abs(self._memory_wheel0 - 50.0) >= 10.0 and (wheel - self._memory_wheel0) * side < 0:
+                wheel = self._memory_wheel0
         if wheel is None or self._memory_time > self.cfg.floor_memory_seconds:
             return None                           # (#43) then the ordinary hold / search / give-up with their limits
         self.lost_frames, self.lost_time = 0, 0.0
@@ -544,6 +557,10 @@ class Controller:
         steady = self._weak_run > 0 and abs(lane.lookahead - self._weak_look) <= cfg.max_jump
         self._weak_run = self._weak_run + 1 if steady else 1
         self._weak_look = lane.lookahead
+
+    def _weak_ready(self) -> bool:
+        cfg = self.cfg
+        return cfg.weak_frames > 0 and self._weak_run >= cfg.weak_frames and abs(self._weak_look) >= 0.15
 
     def _weak_guide(self, cmd: Command, dt: float) -> Command:
         """Lost, but a weak reading has agreed with itself for a few frames: turn toward it."""
