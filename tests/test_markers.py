@@ -109,3 +109,15 @@ def test_derivative_spike_is_bounded():
         ctl.step(lane(0.6, 0.4), 1 / 25)
     cmd = ctl.step(lane(0.16, -0.5), 0.016)          # a burst frame 16 ms later with a jumpy reading
     assert cmd.wheel > 30                              # was full left (0) before #38
+
+
+def test_real_profile_takes_no_middle_from_two_solid_lines():
+    # #43: run 22:29, 10.0-11.3 s - the infield between two parts of the track, two solids, no dashes;
+    # run 21:59 (2026-12-26) frame 358: confidence 0.70 from the two solids while the car left the mat
+    from src.replay import detector_config
+    assert detector_config().middle_from_boundaries is False
+    frame = np.full((360, 640, 3), PINK, np.uint8)
+    cv2.line(frame, (150, 359), (260, 200), (20, 20, 20), 7)
+    cv2.line(frame, (490, 359), (380, 200), (20, 20, 20), 7)
+    lane = LaneDetector(detector_config()).detect(frame)
+    assert lane.source != "boundaries" and lane.confidence < 0.5
