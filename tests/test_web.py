@@ -56,6 +56,8 @@ def test_options(client):
 def test_form_values_are_checked():
     assert race_argv({"vehicle": "sim", "track": "oval"})[:2] == ["--vehicle", "sim"]
     assert "--track" not in race_argv({"vehicle": "real"})                # simulator options never go to the car
+    assert race_argv({"vehicle": "real", "seconds": 60})[-2:] == ["--seconds", "60"]
+    assert "--seconds" not in race_argv({"vehicle": "real", "seconds": 0})
     for bad in ({"vehicle": "tank"}, {"vehicle": "sim", "track": "../../x"}, {"vehicle": "sim", "style": "rm -rf"},
                 {"vehicle": "real", "top_speed": 500}, {"vehicle": "sim", "laps": 999}, {"mode": "crazy"}):
         with pytest.raises(ValueError):

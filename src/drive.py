@@ -39,7 +39,7 @@ from src.driving_options import add_driving_args, controller_config, make_memory
 from src.race import Race, load_profile
 from src.vehicle import MODES, PreflightError, RealCarVehicle, RealOptions, SimOptions, SimVehicle
 
-SIM_ONLY = ("car", "no_rescue", "track", "style", "obstacles", "laps", "seconds", "fps", "headless", "sound", "seed")
+SIM_ONLY = ("car", "no_rescue", "track", "style", "obstacles", "laps", "fps", "headless", "sound", "seed")
 
 
 def driving_profile(mode: str, car: str = "real") -> dict:
@@ -61,6 +61,9 @@ def make_parser(mode: str, car: str = "real") -> argparse.ArgumentParser:
     parser.add_argument("--latency", type=float, default=None,
                         help="video delay [ms]. sim: simulated camera delay (default: 188 for the real-like car, 0 for ideal); "
                              "real: override the measured delay (default results/latency.json)")
+    parser.add_argument("--seconds", type=float, default=None,
+                        help="end the race after this much driving time, e.g. 60 (default: no limit; "
+                             "on the real car the clock starts when you press ENTER and pauses do not count)")
     comp = parser.add_mutually_exclusive_group()
     comp.add_argument("--compensate", dest="compensate", action="store_true", default=None,
                       help="compensate for the video delay (default: off on the real car and its simulation, on for the ideal car)")
@@ -81,7 +84,6 @@ def make_parser(mode: str, car: str = "real") -> argparse.ArgumentParser:
     sim.add_argument("--style", default=None, choices=sorted(STYLES), help="track colors (default: the colors of the track, or white)")
     sim.add_argument("--obstacles", action="store_true", default=None)
     sim.add_argument("--laps", type=int, default=None, help="stop after this many laps (0 = never)")
-    sim.add_argument("--seconds", type=float, default=None, help="stop after this much simulated time")
     sim.add_argument("--fps", type=float, default=None, help="simulation frame rate (default 30)")
     sim.add_argument("--seed", type=int, default=None, help="camera-noise seed: the same seed replays the same run")
     sim.add_argument("--headless", action="store_true", default=None, help="no window (needs --track)")
@@ -106,6 +108,8 @@ def parse_args(argv=None):
         wrong = [f"--{name}" for name in SIM_ONLY if getattr(args, name) not in (None, False)]
         if wrong:
             parser.error(f"{', '.join(wrong)}: simulator only (you chose --vehicle real)")
+    if args.seconds is not None and args.seconds < 0:
+        parser.error("--seconds must be 0 or more")
     profile = driving_profile(args.vehicle, known.car)
     args.controller = profile.get("controller", {})
     if args.compensate is None:
@@ -140,6 +144,8 @@ def build_race(args, vehicle) -> Race:
     race = Race(vehicle, controller_config(args), memory=make_memory(args, default_name=default_map),
                 max_speed=args.max_speed, record=args.record, results_prefix=_prefix(args), hud=args.hud,
                 detector_cfg=DetectorConfig(**getattr(args, "detector", {})))
+    if args.vehicle == "real" and args.seconds:
+        race.time_limit = args.seconds
     if args.vehicle == "real" and args.speed_scale:
         race.controller.cfg.speed_scale = args.speed_scale
     return race

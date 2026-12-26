@@ -25,7 +25,7 @@ Keep the car's WiFi to the team, and use the EMERGENCY STOP / dead-man below.
 
 | Screen | What you do there |
 |---|---|
-| **Race** | Choose **SIMULATOR** or **REAL CAR**, the track, colors, obstacles, laps, driving mode, speeds, recording → **START** (1 tap with the defaults). |
+| **Race** | Choose **SIMULATOR** or **REAL CAR**, the track, colors, obstacles, laps, driving mode, speeds, race time (60 = a 60-second race), recording → **START** (1 tap with the defaults). |
 | **Live** | Video with the HUD, telemetry tiles, graphs of the last 10 s, separate **DRIVE** and **PAUSE** buttons, ±5 % speed, RESET (simulator), END RACE. The red **EMERGENCY STOP** bar is always at the bottom while a race runs. |
 | **Races** | Every recorded race in `results/` (simulator and real car, also the ones driven from the command line). Tap one for the **Debrief**: frame-by-frame replay synchronized with the telemetry graph, events on the timeline and in a list (tap to jump), summary, **Copy to cloud**. |
 

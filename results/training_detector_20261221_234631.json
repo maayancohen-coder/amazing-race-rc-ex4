@@ -1,0 +1,52 @@
+{
+  "target": "detector",
+  "seed": 0,
+  "generations": 3,
+  "children": 6,
+  "real_car": true,
+  "simulator_laps": {
+    "before": 2.74,
+    "after": 2.716
+  },
+  "training": {
+    "before": 13.6,
+    "after": 17.812
+  },
+  "validation": {
+    "before": 21.4,
+    "after": 26.375,
+    "runs": {
+      "real_20261214_150755": [
+        28.3,
+        30.0
+      ],
+      "real_20261214_204137": [
+        16.4,
+        20.1
+      ],
+      "real_20261220_171941": [
+        11.9,
+        21.7
+      ],
+      "real_20261221_222756": [
+        29.0,
+        33.7
+      ]
+    }
+  },
+  "changed": {
+    "dash_max_length": {
+      "before": 50,
+      "after": 40
+    },
+    "max_link_gap": {
+      "before": 100,
+      "after": 89
+    },
+    "horizon_band": {
+      "before": 0.08,
+      "after": 0.042
+    }
+  },
+  "verdict": "KEEP CURRENT"
+}

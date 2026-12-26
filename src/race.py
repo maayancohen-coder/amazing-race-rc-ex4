@@ -70,6 +70,8 @@ class Race:
         self.frames_recorded = 0
         self.listeners = []          # callables(snapshot) - the web app subscribes here
         self.armed = vehicle.starts_armed
+        self.time_limit = 0.0        # [s] of driving, 0 = no limit (FR-24: a race is 60 s)
+        self.driven_s = 0.0          # time driven so far; pauses do not count
         self.fps = 0.0
         self._prev_time = None
         self._prev_loop = None
@@ -106,7 +108,7 @@ class Race:
 
     @property
     def finished(self):
-        return self.vehicle.finished()
+        return self.vehicle.finished() or bool(self.time_limit and self.driven_s >= self.time_limit)
 
     # ------------------------------------------------------------------ one frame
     def step(self) -> Snapshot:
@@ -124,6 +126,8 @@ class Race:
             self.detector.reset()
         start = time.perf_counter()
         dt = 1.0 / self.vehicle.nominal_fps if self._prev_time is None else max(1e-3, frame.time - self._prev_time)
+        if self.armed and self._prev_time is not None:
+            self.driven_s += dt
         self._prev_time = frame.time
 
         lane = self.detector.detect(frame.image)
