@@ -5,7 +5,7 @@ video feed to real-time steering and speed commands — no human in the loop.
 
 **Result:** the real car drives a full lap of the class mat by itself in **36 seconds** (the minimum is one lap in 60),
 and stayed on the track for the whole 54-second recording. In the simulator: 3 to 8 laps per minute with no lane departure.
-[Results and conclusions](docs/results.md)
+[Results and conclusions](docs/results.md) - [video of the lap](https://maayancohen-coder.github.io/amazing-race-rc-ex4/race.html?id=real_20261223_151339) (no sign-in needed)
 
 ## Start Here (no programming needed)
 

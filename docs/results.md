@@ -18,15 +18,15 @@ Speed, and drives the car around the class mat with no human in the loop.
 
 ## Official races
 
-Every folder has the original video, the overlay video and `commands.csv` (`time, frame, wheel, speed`), with one
+Click a race to watch its video. Every folder has the original video, the overlay video and `commands.csv` (`time, frame, wheel, speed`), with one
 row per video frame. Git holds 640x360 copies of the videos with people blurred; the full videos are on the laptop.
 
 ### Real car
 
 | Folder in `results/` | Speed setting (top / corner) | Lap | What happened |
 |---|---|---|---|
-| `real_20261223_151339` | 28 / 26 % | 36 s | 54 s on the mat until the recording ended. The line was lost for 0.4 s at most |
-| `real_20261222_222937` | 28 / 26 % | 14 s | Three laps in a row (14.0 / 13.7 / 13.9 s) with an earlier version, but the car ran wide in the U-turns. Not counted as clean |
+| [`real_20261223_151339`](https://maayancohen-coder.github.io/amazing-race-rc-ex4/race.html?id=real_20261223_151339) | 28 / 26 % | 36 s | 54 s on the mat until the recording ended. The line was lost for 0.4 s at most |
+| [`real_20261222_222937`](https://maayancohen-coder.github.io/amazing-race-rc-ex4/race.html?id=real_20261222_222937) | 28 / 26 % | 14 s | Three laps in a row (14.0 / 13.7 / 13.9 s) with an earlier version, but the car ran wide in the U-turns. Not counted as clean |
 
 Lap times come from the video: the time until the camera sees the same place again
 (`python -m src.measure_laps results/real_20261223_151339`). That the first drive stayed between the solid lines
@@ -37,13 +37,27 @@ was checked by eye on sampled frames of the overlay video; the car has no sensor
 
 | Folder in `results/` | Car | Laps | Best lap | Lane departures |
 |---|---|---|---|---|
-| `sim_oval_white_20261224_125453` | ideal | 8 | 6.60 s | 0 |
-| `sim_wavy_white_20261224_125453` | ideal | 6 | 8.50 s | 0 |
-| `sim_serpentine_black_20261224_125453` | ideal | 3 | 17.87 s | 0 |
-| `sim_class_mat_class_mat_20261224_125118` | copy of the real car | 1 | 35.78 s | 2 |
+| [`sim_oval_white_20261224_125453`](https://maayancohen-coder.github.io/amazing-race-rc-ex4/race.html?id=sim_oval_white_20261224_125453) | ideal | 8 | 6.60 s | 0 |
+| [`sim_wavy_white_20261224_125453`](https://maayancohen-coder.github.io/amazing-race-rc-ex4/race.html?id=sim_wavy_white_20261224_125453) | ideal | 6 | 8.50 s | 0 |
+| [`sim_serpentine_black_20261224_125453`](https://maayancohen-coder.github.io/amazing-race-rc-ex4/race.html?id=sim_serpentine_black_20261224_125453) | ideal | 3 | 17.87 s | 0 |
+| [`sim_class_mat_class_mat_20261224_125118`](https://maayancohen-coder.github.io/amazing-race-rc-ex4/race.html?id=sim_class_mat_class_mat_20261224_125118) | copy of the real car | 1 | 35.78 s | 2 |
 
 On the simulated class mat the lap time (35.8 s) is almost the same as the real one with the same settings (36 s).
 The simulated car touched the solid line twice; there the lane is only 5-9 cm wide on each side of the car's path.
+
+## Race version
+
+`main` drives exactly like the tag `race-v1`. Faster driving changes (#55, #57, #60, #62) were tried and taken out before
+the submission, because they gave no clean lap on the real mat. They are kept in the git history for the final project.
+In the simulated copy of our car, 3 drives of 60 s each:
+
+| Version | Speed (top / corner) | Laps per minute | Lane departures | Left the track |
+|---|---|---|---|---|
+| `race-v1` (submitted) | 28 / 26 % | 1.3 | 5 | 0 |
+| with the changes | 28 / 26 % | 1.3 | 5 | 1 |
+| with the changes | 34 / 29 % | 2.7 | 10 | 2 |
+
+Three drives are few: this shows that the changes are not proven better, not that they are worse.
 
 ## Benchmarks
 
