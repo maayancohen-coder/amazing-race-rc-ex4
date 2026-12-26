@@ -28,6 +28,22 @@ The old commands still work: python -m src.drive_sim ... = --vehicle sim, python
 import argparse
 import sys
 
+
+def parse_settings(items):
+    """--set NAME=VALUE ... -> {name: value} (true/false, numbers, else text)."""
+    out = {}
+    for item in items or []:
+        name, _, value = item.partition("=")
+        low = value.strip().lower()
+        if low in ("true", "false"):
+            out[name.strip()] = low == "true"
+        else:
+            try:
+                out[name.strip()] = int(value) if value.strip().lstrip("-").isdigit() else float(value)
+            except ValueError:
+                out[name.strip()] = value
+    return out
+
 import cv2
 import numpy as np
 
@@ -58,6 +74,8 @@ def make_parser(mode: str, car: str = "real") -> argparse.ArgumentParser:
     parser.add_argument("--vehicle", choices=MODES, default=mode,
                         help="sim = simulator (default), real = the real car over WiFi")
     parser.add_argument("--record", action="store_true", help="save the race in results/")
+    parser.add_argument("--set", action="append", default=[], metavar="NAME=VALUE",
+                        help="controller setting for this run, e.g. --set wall_guard=0 --set map_speed=true (A/B tests)")
     parser.add_argument("--latency", type=float, default=None,
                         help="video delay [ms]. sim: simulated camera delay (default: 188 for the real-like car, 0 for ideal); "
                              "real: override the measured delay (default results/latency.json)")
@@ -107,7 +125,7 @@ def parse_args(argv=None):
         if wrong:
             parser.error(f"{', '.join(wrong)}: simulator only (you chose --vehicle real)")
     profile = driving_profile(args.vehicle, known.car)
-    args.controller = profile.get("controller", {})
+    args.controller = {**profile.get("controller", {}), **parse_settings(args.set)}
     if args.compensate is None:
         args.compensate = bool(profile.get("compensate", args.vehicle == "sim" and known.car == "ideal"))
     args.detector = profile.get("detector", {})
