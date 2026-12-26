@@ -106,7 +106,7 @@ Also missing: the real car does not count laps while it drives (only afterwards,
 - [ ] Batteries of the car and the laptop charged; a spare battery
 - [ ] `python -m pytest` and one simulator race pass on the laptop that will be used
 - [ ] Laptop plugged in, other programs closed: `PROC` under 20 ms and `FPS` above 20 on the screen
-- [ ] The race version: `git checkout race-v1` (back to the newest code afterwards: `git checkout main`)
+- [ ] No old track map: delete `maps/real_track.json`, and drive with `--no-memory`
 - [ ] Speed: the default (top 28 %, corners 26 %). Do not raise it during the race
 - [ ] Laptop on the car's WiFi, preflight passes, camera lens clean
 - [ ] `--record` is on, and someone films the track from the side with a phone

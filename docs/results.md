@@ -45,19 +45,19 @@ was checked by eye on sampled frames of the overlay video; the car has no sensor
 On the simulated class mat the lap time (35.8 s) is almost the same as the real one with the same settings (36 s).
 The simulated car touched the solid line twice; there the lane is only 5-9 cm wide on each side of the car's path.
 
-## Which version to race with
+## Race version
 
-The tag `race-v1` is the race version. After it, `main` got driving changes (issues #55, #57, #60) that have not yet
-given a clean lap on the real mat. The simulated copy of our car, 3 drives of 60 s for each version
-(`python -m src.compare_sim_real --seeds 3 --seconds 60 --set max_speed=28 --set corner_speed=26`):
+`main` drives exactly like the tag `race-v1`. Faster driving changes (#55, #57, #60, #62) were tried and taken out before
+the submission, because they gave no clean lap on the real mat. They are kept in the git history for the final project.
+In the simulated copy of our car, 3 drives of 60 s each:
 
 | Version | Speed (top / corner) | Laps per minute | Lane departures | Left the track |
 |---|---|---|---|---|
-| `race-v1` | 28 / 26 % | 1.3 | 5 | 0 |
-| `main`, 26.12 | 28 / 26 % | 1.3 | 5 | 1 |
-| `main`, 26.12 | 34 / 29 % | 2.7 | 10 | 2 |
+| `race-v1` (submitted) | 28 / 26 % | 1.3 | 5 | 0 |
+| with the changes | 28 / 26 % | 1.3 | 5 | 1 |
+| with the changes | 34 / 29 % | 2.7 | 10 | 2 |
 
-Three drives are few, so this only says that the newer version is not proven better.
+Three drives are few: this shows that the changes are not proven better, not that they are worse.
 
 ## Benchmarks
 
