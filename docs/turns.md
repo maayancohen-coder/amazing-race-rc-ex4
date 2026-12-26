@@ -301,7 +301,8 @@ Run 15:13 drove at an almost constant 28 % (top 28): with the floor steering, th
 (0.16 m/s, about 30 %), so a higher `--top-speed`, the Up key or the web app's Top % changed nothing above ~30 %.
 Now `_floor_speed` uses the driver's settings: Top % on a straight, Corner % at full lock, in between by the bend,
 and never less throttle than keeps the car moving in a tight curve (`floor_corner` through the motor model).
-Real profile: top 34, corner 29.
+Real profile: top 34, corner 29. (Back to 28 / 26 for the submission: the only speed with a clean lap on the real
+mat. For the faster setting: `--top-speed 34 --corner-speed 29`.)
 
 Realistic simulator (class mat, 2 seeds x 60 s, `python -m src.compare_sim_real --seeds 2 --seconds 60`):
 

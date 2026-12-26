@@ -129,7 +129,7 @@ def test_floor_speed_follows_the_drivers_top_and_corner_speed():
 def test_real_profile_default_speed():
     from src.replay import profile_config
     cfg = profile_config()
-    assert cfg.max_speed == 34 and cfg.corner_speed == 29
+    assert cfg.max_speed == 28 and cfg.corner_speed == 26   # the speed of the clean lap on the real mat
 
 
 def test_real_profile_takes_no_middle_from_two_solid_lines():
