@@ -3,6 +3,23 @@
 An end-to-end autonomous driving framework for a mini FPV RC car: from a live
 video feed to real-time steering and speed commands — no human in the loop.
 
+**Result:** the real car drives a full lap of the class mat by itself in **36 seconds** (the minimum is one lap in 60),
+and stayed on the track for the whole 54-second recording. In the simulator: 3 to 8 laps per minute with no lane departure.
+[Results and conclusions](docs/results.md)
+
+## Start Here (no programming needed)
+
+1. Install [Python](https://www.python.org/downloads/) (on Windows, mark *Add Python to PATH*).
+2. On this page press **Code > Download ZIP** and unzip it.
+3. Open a terminal in that folder and type:
+   ```bash
+   pip install -r requirements.txt
+   python -m web
+   ```
+4. Scan the QR code with a phone on the same WiFi, choose **Simulator** and press **START**.
+
+For the real car, connect the laptop and the phone to the car's WiFi and follow the [real car guide](docs/real-car-setup.md).
+
 ## Problem Statement
 
 Given a live first-person-view (FPV) video feed from a mini RC car, design a
@@ -17,8 +34,6 @@ computer — there is no human in the loop.
 
 ## Key Goals
 
-- **Obstacle handling** – detect obstacles on the track and avoid them while
-  staying in the lane.
 - **Real-time performance** – process frames fast enough to avoid noticeable
   delay between what the camera sees and the command sent to the car.
 - **High-fidelity simulator** – a simulation that looks and behaves as close as
@@ -30,8 +45,8 @@ computer — there is no human in the loop.
   in front of the car) steers, a far sensor (the farthest visible point of the line) sees the next curve.
 - **Track memory** – the track is learned in the first lap and saved in `maps/<track>.json`; from then on
   the car knows the next curves before the camera sees them.
-- **Driving modes** – Racing line (default: wide arcs, outside-inside-outside through curves),
-  Center (on the middle line), and Road (stay on the right side, like a real road).
+- **Driving modes** – Racing line (default in the simulator with the ideal car: wide arcs, outside-inside-outside
+  through curves), Center (on the middle line, default on the real car), and Road (stay on the right side, like a real road).
 - **Violation alerts** – the simulator flashes an alert (and can beep) on lane departure, leaving the track,
   collision or driving the wrong way, and logs every violation.
 - **Fail-safe and recovery** – when the lane is lost the car slows down and turns toward where it last saw
@@ -44,9 +59,8 @@ computer — there is no human in the loop.
 - Real-time lane-center detection, marked as an overlay (yellow line) on the video
 - Support for black, white and colored tracks, including pink (pink surface or pink lines)
 - Computing and displaying the required controls (Wheel %, Speed %) on each frame
-- Obstacle detection and avoidance (static obstacles)
 - Adaptive speed control and a fail-safe for lost lane detection
-- Automatic lap counting and lap timing
+- Automatic lap counting and lap timing in the simulator; on the real car, laps are measured from the video after the drive
 - A live telemetry dashboard and a post-race debrief (replay) mode
 - A simulator with track selection and live telemetry, calibrated to match the real car
 - A real-time control loop, demonstrated first in simulation and then on the real car
@@ -59,6 +73,7 @@ computer — there is no human in the loop.
 ### Out of scope
 - Racing in reverse (reverse is used only for recovery)
 - Racing against other cars on the same track
+- Obstacle detection and avoidance (left for the course final project)
 - Hardware modifications to the RC car
 - Driving outside a marked track (open roads, unmarked surfaces)
 
@@ -118,6 +133,8 @@ python -m src.compare_sim_real                             # is the simulator st
 python -m src.drive --vehicle sim --sound                  # beep on every violation
 python -m src.drive --vehicle sim --track oval --relearn   # forget the saved map and learn the track again
 python -m src.drive --vehicle real --record                # the real car (see docs/real-car-setup.md)
+python -m src.drive --vehicle real --record --seconds 60   # a 60-second race
+python -m src.measure_laps results/real_20261223_151339    # lap time of a recorded real drive
 ```
 
 **Simulator or real car – one program.** `--vehicle sim` (default) or `--vehicle real` switches only the
@@ -150,11 +167,23 @@ from long ones (solid boundaries), chains the dashes from the bottom up into the
 fits a curve through them. The controller steers toward the middle line a bit ahead of the car,
 slows down in curves, and applies the fail-safe when the lane is lost.
 
+## Training, Benchmark and Results
+
+```bash
+python -m src.benchmark --laps 2                 # simulator: every track x every color
+python -m src.benchmark_video                    # real videos (data/fpv/, results/real_*/)
+python -m src.train controller                   # search better settings, checked on a validation set
+```
+
+- [Testing strategy](docs/testing-strategy.md) - four levels, from unit tests to the real car
+- [Training and benchmark](docs/training.md) - what is trained and how
+- [Results and conclusions](docs/results.md) - the official races, what worked and what did not
+
 ## Project Structure
 
 | Folder     | Contents                                              |
 |------------|-------------------------------------------------------|
-| `docs/`    | SRS, simulation review, testing strategy              |
+| `docs/`    | SRS, simulation review, [testing strategy](docs/testing-strategy.md), [training](docs/training.md), [results](docs/results.md) |
 | `src/`     | Lane detection, controller, overlay, recording        |
 | `sim/`     | Simulator, tracks and telemetry display               |
 | `results/` | Sample CSV logs and overlay videos                    |

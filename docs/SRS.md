@@ -11,6 +11,8 @@
 | 0.6     | 2026-12-09 | Track selection menu, user-defined tracks, track editor |
 | 0.7     | 2026-12-09 | Violation alerts in the simulator |
 | 0.8     | 2026-12-14 | Two sensors (near / far), maximum speed with braking before curves, saved track maps, searching instead of stopping when the lane is lost, low-latency video |
+| 0.9     | 2026-12-22 | Obstacle detection and avoidance removed from Ex4 (left for the final project) |
+| 1.0     | 2026-12-24 | Matches what was built: real car interface, default driving modes, delay limits, 60-second race, open points (Section 7) |
 
 ---
 
@@ -26,11 +28,10 @@ design, implementation, testing and the final demo.
 The system receives a first-person-view (FPV) video feed from a mini RC car and,
 in real time, computes steering (Wheel) and speed (Speed) commands that drive the
 car around a track — with no human in the loop. The goal is to complete as many
-laps as possible within 1 minute without a lane departure, while detecting and
-avoiding obstacles on the track.
+laps as possible within 1 minute without a lane departure.
 
 The system includes:
-- A real-time vision and control pipeline (lane detection, obstacle detection, control)
+- A real-time vision and control pipeline (lane detection, control)
 - A simulator, calibrated to the real car's video and dynamics, with track selection
 - A live telemetry dashboard and a post-race replay (debrief) mode
 - Recording of every race (original video, overlay video, CSV command log)
@@ -56,7 +57,7 @@ The system includes:
 | Racing line | Out-in-out path through a curve: enter from the outside, cut to the inside at the apex, exit to the outside |
 | Apex | The point of a curve where the racing line is closest to the inside boundary |
 | Track map | A model of the track's shape built by the system during the first lap |
-| Overlay | Graphics drawn on top of the video (middle line, target path, commands, obstacles) |
+| Overlay | Graphics drawn on top of the video (middle line, target path, commands) |
 | Telemetry | Live measurements of the system: Wheel, Speed, FPS, latency, lane offset, lap data |
 | Latency | Time from capturing a frame to sending the command computed from it |
 | FPS | Frames processed per second |
@@ -97,10 +98,8 @@ The system includes:
 - A-1: The track has visible lane markings that contrast with the track surface. The track may be
   a black track (dark surface, light markings), a white track (light surface, dark markings),
   or a colored track (e.g. pink).
-- A-2: Obstacles are static (do not move during a race) and are visually distinct from the track.
 - A-3: Lighting in the class is reasonably stable during a race.
-- A-4: The exact control interface of the RC car (protocol, command range, update rate)
-  will be specified once the car is received; Section 5.1 will be updated accordingly.
+- A-4: The car is the "Tech FPV Car" used in the course; its interface is in Section 5.1.
 - A-5: The track layout in the final race may differ from the practice track.
 
 ---
@@ -118,13 +117,6 @@ The system includes:
 - **FR-47:** The system shall detect the lane on black, white and colored tracks (including pink), using the same pipeline and without changing settings. Lines are detected by color difference from the track surface, not only by brightness.
 - **FR-48:** The system shall identify the track surface color (black / white / pink / other) automatically; the operator may also set it manually in the app.
 
-### 3.3 Obstacle Detection and Avoidance
-- **FR-6:** The system shall detect static obstacles located inside the driving lane.
-- **FR-7:** For each detected obstacle, the system shall estimate its position relative to the lane (left / center / right) and its approximate distance from the car.
-- **FR-8:** When an obstacle is detected ahead, the system shall shift the target path to the free side of the drivable area and pass the obstacle without a lane departure.
-- **FR-9:** After passing an obstacle, the system shall return to the target path of the current driving mode.
-- **FR-10:** If no safe path around an obstacle exists inside the drivable area, the system shall stop the car (Speed = 0%).
-
 ### 3.4 Control
 - **FR-11:** The system shall compute a Wheel command (0–100%) and a Speed command (0–100%) for every processed frame.
 - **FR-12:** The system shall issue a reverse command (Speed < 0) only during recovery (FR-57) or in manual driving, never while racing normally.
@@ -141,12 +133,11 @@ The system includes:
 - **FR-19:** The system shall draw the detected middle line on the video in yellow.
 - **FR-19a:** The system shall draw the current target path on the video in a different color, and display the active driving mode.
 - **FR-20:** The system shall display the current Wheel and Speed commands on the video.
-- **FR-21:** The system shall mark detected obstacles and the planned avoidance path on the video.
 - **FR-22:** The system shall display the fail-safe state on the video when it is active.
 
 ### 3.7 Lap Counting and Timing
-- **FR-23:** The system shall detect when the car crosses the start/finish line and count laps automatically.
-- **FR-24:** The system shall measure the time of each lap and the total race time, and stop the race after 60 seconds.
+- **FR-23:** The simulator shall count laps automatically. On the real car, lap times shall be measured from the recorded video (`src/measure_laps.py`).
+- **FR-24:** The system shall measure the time of each lap and the total race time, and stop the race after a chosen driving time (`--seconds 60`, or *Seconds* in the app). Pauses do not count.
 - **FR-25:** The system shall detect and record lane departures (crossing a track boundary) during a race. Crossing the middle line shall not be recorded as a lane departure.
 
 ### 3.8 Simulator
@@ -175,7 +166,7 @@ The system includes:
 ### 3.11 Debrief (Replay)
 - **FR-38:** The system shall replay a recorded race, showing the overlay video synchronized with the telemetry graphs.
 - **FR-39:** In replay, the user shall be able to pause, seek, and step frame by frame.
-- **FR-40:** In replay, lane departures, fail-safe events and obstacle events shall be marked on the timeline.
+- **FR-40:** In replay, lane departures and fail-safe events shall be marked on the timeline.
 
 ### 3.12 Smartphone Web App
 - **FR-41:** The app shall allow the operator to choose a track (simulator) and a driving mode, and start a race with a single tap.
@@ -185,7 +176,7 @@ The system includes:
 - **FR-44:** The app shall list past races and open their debrief replay.
 
 ### 3.13 Driving Modes
-- **FR-51:** The system shall support three driving modes: **Center** (follow the middle line), **Racing line** (fastest path inside the drivable area), and **Road** (stay on the right-hand side of the middle line). Center shall be the default.
+- **FR-51:** The system shall support three driving modes: **Center** (follow the middle line), **Racing line** (fastest path inside the drivable area), and **Road** (stay on the right-hand side of the middle line). Center shall be the default on the real car, Racing line with the ideal car in the simulator.
 - **FR-52:** In Racing line mode, the system shall drive curves out-in-out: move toward the outside of the curve before it, cut toward the inside at the apex, and return toward the outside on exit — without a lane departure.
 - **FR-53:** The system shall detect an upcoming curve and its direction early enough to position the car on the outside before the curve begins, based on the curvature of the middle line in the farthest visible part of the track.
 - **FR-54:** During the first lap, the system shall build a track map (sequence of straights and curves, with direction and curvature).
@@ -231,9 +222,8 @@ The system includes:
 
 ### 4.1 Performance
 - **NFR-1:** The pipeline shall process at least 30 frames per second at 640×480 resolution on a standard student laptop.
-- **NFR-2:** End-to-end latency (frame capture → command sent) shall be at most 100 ms, with a median of at most 50 ms.
+- **NFR-2:** End-to-end latency (frame capture → command sent) shall be at most 250 ms on the real car. (The first target, 100 ms, cannot be reached: the car's camera and WiFi alone take 188 ms. Our own processing shall take at most 33 ms per frame.)
 - **NFR-2a:** On the real car, video shall be read without buffering (only the newest frame is used), and a new command shall be sent to the car immediately, not only at the next heartbeat. The live view shall show the video frame rate and the longest gap between frames.
-- **NFR-3:** Obstacle detection shall not reduce the processing rate below NFR-1.
 - **NFR-4:** Telemetry shown in the app shall refresh at least 10 times per second.
 - **NFR-5:** Recording (FR-34–FR-37) shall not reduce the processing rate below NFR-1.
 
@@ -248,7 +238,7 @@ The system includes:
 - **NFR-11:** A crash in the app or the dashboard shall not stop the control loop; a crash in the control loop shall stop the car.
 
 ### 4.4 Maintainability
-- **NFR-12:** Vision, control, simulator, telemetry and app shall be separate modules with defined interfaces, so that each can be replaced independently (e.g., replacing the obstacle detector in the final project).
+- **NFR-12:** Vision, control, simulator, telemetry and app shall be separate modules with defined interfaces, so that each can be replaced independently (e.g., replacing the lane detector in the final project).
 - **NFR-13:** Control parameters (gains, speed limits, thresholds) shall be stored in a configuration file, not hard-coded.
 
 ---
@@ -259,7 +249,12 @@ The system includes:
 - Reverse: many RC speed controllers require a pause at neutral (or a brake-neutral-reverse sequence) before reversing; the neutral pause in FR-57 covers this and will be verified on the real car.
 - Input: FPV video stream from the car's camera.
 - Output: Wheel (0–100%) and Speed (−50% to 100%; negative = reverse) commands.
-- Protocol, command range mapping and update rate: **to be specified once the car is received** (see A-4).
+- Connection: the car is a WiFi access point, address `172.16.11.1`.
+- Video in: RTSP, `rtsp://172.16.11.1/live/ch00_1`, about 25 frames per second.
+- Commands out: 16-byte UDP packets to port 23458, sent at every new command and repeated 20 times per second.
+- Steering: byte 9. Straight is `0x70`, full left `0x01`, full right `0xCF`. The car turns less to the left.
+- Throttle: byte 10. Stop is `0x80`. Byte 14 is a checksum (XOR of bytes 9-11).
+- If the program stops sending drive commands, stop is sent after 0.5 s.
 
 ### 5.2 Smartphone Web App
 - Served by the laptop over the local network; opened in a mobile browser by URL or QR code.
@@ -269,7 +264,7 @@ The system includes:
 | File | Format | Contents |
 |------|--------|----------|
 | `original.mp4` | Video | Raw FPV video of the race |
-| `overlay.mp4` | Video | Video with middle line, target path, commands, obstacles and status |
+| `overlay.mp4` | Video | Video with middle line, target path, commands and status |
 | `commands.csv` | CSV | `time, frame, wheel, speed` – one row per frame |
 | `telemetry.csv` | CSV | All telemetry values per frame (FR-31) |
 
@@ -282,7 +277,6 @@ The system includes:
 | AC-1 | The car completes at least one full lap on the given track in under 60 seconds without a lane departure | FR-11–FR-14, FR-23–FR-25 |
 | AC-2 | On a real FPV video, the middle line is marked in yellow and Wheel/Speed are shown on every frame | FR-3, FR-19, FR-20 |
 | AC-3 | The same controller completes a lap in the simulator on all available tracks | FR-26–FR-30 |
-| AC-4 | The car passes a static obstacle placed on the track without a lane departure | FR-6–FR-9 |
 | AC-5 | Hiding the camera view triggers slow-down and a search toward the last seen line, without stopping | FR-15–FR-17 |
 | AC-6 | Each race produces the original video, overlay video and a CSV at the original frame rate | FR-34–FR-36 |
 | AC-7 | Measured FPS and latency meet NFR-1 and NFR-2 | NFR-1, NFR-2 |
@@ -293,3 +287,19 @@ The system includes:
 | AC-12 | From the second lap on, using the track map yields a shorter lap time than vision-only driving | FR-54, FR-55 |
 | AC-13 | When the track is changed between laps, the system detects the mismatch and continues with vision-only driving | FR-56 |
 | AC-14 | A car pointed off the track stops, reverses, finds the lane and continues driving forward | FR-57, FR-58 |
+
+---
+
+## 7. Open Points at Submission
+
+Everything else in this document is implemented. These points are not finished, and are not needed for the minimum
+of the assignment:
+
+| Item | State |
+|------|-------|
+| AC-8, NFR-6 (a non-CS student starts a race) | To be checked with a student |
+| AC-11, AC-12 (racing line and track map are faster) | Implemented and safe, but not faster in our measurements |
+| AC-13 (track changed between laps) | No test |
+| AC-14, FR-57 (reverse and find the lane) | Tested without the car only; off by default |
+| NFR-10 (9 of 10 runs without a lane departure) | Not reached on the real car |
+| FR-6 to FR-10, FR-21, NFR-3, AC-4 (obstacles) | Moved to the final project |

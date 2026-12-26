@@ -81,7 +81,8 @@ $("cancel-real").addEventListener("click", () => $("real-confirm").classList.add
 
 $("start").addEventListener("click", async () => {
   const body = { vehicle: state.vehicle, mode: state.mode, record: $("record").checked,
-                 top_speed: $("top_speed").value, corner_speed: $("corner_speed").value };
+                 top_speed: $("top_speed").value, corner_speed: $("corner_speed").value,
+                 seconds: $("seconds").value };
   if (state.vehicle === "sim") Object.assign(body, { track: $("track").value, style: state.style, car: state.car,
                                                      obstacles: $("obstacles").checked, laps: $("laps").value });
   try {
