@@ -86,6 +86,11 @@ class TrackMemory:
             return f"map {self.name} loaded: finding position..."
         return f"learning track: {len(self.profile) * self.cfg.spacing:.1f} m"
 
+    def restart_learning(self):
+        """Throw away a half-learned lap (the car was off the line, searching or paused): learn again from here."""
+        if self.map is None:
+            self.profile, self._pending, self._distance = [], [], 0.0
+
     # --------------------------------------------------------------- update
     def update(self, dt: float, speed: float, bend):
         """Call once per frame. bend = lane.heading (None if the lane is not seen)."""

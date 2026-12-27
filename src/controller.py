@@ -158,6 +158,11 @@ class ControllerConfig:
     # while the video is late, and not for map_quiet [s] after the line was lost for more than 0.5 s. Off by
     # default; on in the real profile. The Top Speed keys still move the cap.
     map_speed: bool = False
+    # CLEAN LEARNING (#67): while the first lap is learned, a pause (dt > 1 s), searching, or the line lost for more
+    # than learn_lost [s] starts the learning again - such stretches are not the track. Run 2026-12-27 12:29: two
+    # exits and two pauses in the profile, no lap closed in 104 s; with this the clean part closes a 7.8 m lap at
+    # 81.8 s. 0 = off; on in the real profile
+    learn_lost: float = 0.0
     map_top: float = 0.24
     map_extra: float = 12.0
     map_ahead: float = 1.2
@@ -259,12 +264,27 @@ class Controller:
             self._long_loss_at = self._clock
         self.map_active = False
         cmd = self._step(lane, dt)
+        cmd = self._hold_lock(cmd)               # before the corridor guard: a wall ahead still wins
         if cmd.state in ("drive", "hold", "search"):
             cmd = self._corridor_guard(cmd, lane)
             cmd = self._slow_video(cmd, dt)
         cmd = self._stall_guard(cmd, dt, measured_speed)
         self._last = cmd
         return cmd
+
+    def _hold_lock(self, cmd: Command) -> Command:
+        """Turn entry lock (#67) also when the line is held, remembered or only the solids are seen: inside a confirmed
+        turn the wheel does not straighten (run 12:29, 31.70 s: a solids-only reading took it 84 -> 71, then the hold
+        let it fall 90 -> 68 while the car drove off the mat). Released as in _turn_entry, at the latest after
+        turn_lock_seconds."""
+        if self._lock_dir and self._lock_time > self.cfg.turn_lock_seconds:
+            self._lock_dir = 0.0
+        if not self._lock_dir or cmd.state not in ("drive", "hold"):
+            return cmd
+        steer = (cmd.wheel - 50.0) / 50.0
+        if steer * self._lock_dir >= self._lock_steer:
+            return cmd
+        return replace(cmd, wheel=50.0 + 50.0 * self._lock_dir * self._lock_steer)
 
     def _stall_guard(self, cmd: Command, dt: float, measured_speed) -> Command:
         """Told to move, turning hard, standing still: a little more throttle until it moves (#65)."""
@@ -334,7 +354,12 @@ class Controller:
         if self.memory is not None:
             # the map stores how hard the car was steering (= how much the track bends there);
             # it is smoother and more repeatable from lap to lap than the raw camera signal
-            self.memory.update(dt, self._last.speed, (self._last.wheel - 50.0) / 50.0 if seen else None)
+            dirty = cfg.learn_lost > 0 and self.memory.map is None and (
+                dt > 1.0 or self._lost_for > cfg.learn_lost or self._last.state == "search")
+            if dirty:
+                self.memory.restart_learning()
+            else:
+                self.memory.update(dt, self._last.speed, (self._last.wheel - 50.0) / 50.0 if seen else None)
         if not seen:
             remembered = self._from_memory(dt)
             if remembered is not None:
