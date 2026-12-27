@@ -136,6 +136,7 @@ def other_stream(url: str) -> str:
 
 
 def describe(r) -> str:
+    """One result as a line of text."""
     if r is None:
         return "could not open the video"
     if r["glass_to_glass_ms"] is None:
@@ -146,6 +147,7 @@ def describe(r) -> str:
 
 
 def main():
+    """Measure the camera's delay by flashing the screen, and save it in results/latency.json."""
     parser = argparse.ArgumentParser(description="Measure the car camera's video delay (glass to glass)")
     parser.add_argument("--rtsp", default=CarLinkConfig.rtsp_url, help="video URL, or a webcam number (0)")
     parser.add_argument("--transport", default=CarLinkConfig.transport, choices=["udp", "tcp"])

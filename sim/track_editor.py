@@ -44,15 +44,20 @@ COLOR_POINT = (200, 90, 0)
 
 
 def to_px(x, y):
+    """Meters on the floor to pixels in the editor."""
     return int(MARGIN + x * PPM), int(MARGIN + (AREA[1] - y) * PPM)
 
 
 def to_m(u, v):
+    """Pixels in the editor to meters on the floor."""
     return (u - MARGIN) / PPM, AREA[1] - (v - MARGIN) / PPM
 
 
 class TrackEditor:
+    """Draw a track with the mouse: click points, place obstacles, check and save."""
+
     def __init__(self, name: str = "my_track", points=None, obstacles=None, width: float = 0.30):
+        """Start empty, or from the points and obstacles of an existing track."""
         self.name = name
         self.width = width
         self.points = [list(p) for p in (points or [])]
@@ -66,6 +71,7 @@ class TrackEditor:
 
     # ------------------------------------------------------------------ mouse
     def _nearest_point(self, u, v):
+        """The index of the point under the mouse, or None."""
         best, best_d = None, HIT_RADIUS
         for i, (x, y) in enumerate(self.points):
             d = math.dist((u, v), to_px(x, y))
@@ -74,6 +80,7 @@ class TrackEditor:
         return best
 
     def on_mouse(self, event, u, v, flags, _):
+        """Add, move or delete a point or an obstacle, depending on the mode."""
         if self.typing_name:
             return
         x, y = to_m(u, v)
@@ -114,6 +121,7 @@ class TrackEditor:
 
     # ---------------------------------------------------------------- drawing
     def _track(self):
+        """The track of the points drawn until now, or None if it is not possible yet."""
         if len(self.points) < Track.MIN_POINTS:
             return None
         try:
@@ -122,6 +130,7 @@ class TrackEditor:
             return None
 
     def draw(self) -> np.ndarray:
+        """The editor's picture: grid, track, points, obstacles and messages."""
         w = int(AREA[0] * PPM + 2 * MARGIN)
         h = int(AREA[1] * PPM + 2 * MARGIN + PANEL_H)
         img = np.full((h, w, 3), 255, np.uint8)
@@ -232,6 +241,7 @@ class TrackEditor:
         return True
 
     def _save(self) -> bool:
+        """Check the track and write its JSON file; a problem is shown instead of saving."""
         if not self.name:
             self.message = "Name cannot be empty"
             self.typing_name = False
@@ -257,6 +267,7 @@ class TrackEditor:
 
 
 def next_free_name(base: str = "my_track") -> str:
+    """my_track_1, my_track_2, ...: the first name that is not used yet."""
     existing = set(Track.available())
     i = 1
     while f"{base}_{i}" in existing:
@@ -265,6 +276,7 @@ def next_free_name(base: str = "my_track") -> str:
 
 
 def main():
+    """Open the editor. `--edit TRACK` starts from an existing track."""
     parser = argparse.ArgumentParser(description="Draw a track for the simulator")
     parser.add_argument("--edit", metavar="TRACK", help="start from an existing track")
     parser.add_argument("--name", help="name to save under (default: my_track_N)")
@@ -281,6 +293,7 @@ def main():
 
 
 def _raw_obstacles(name: str):
+    """The obstacles of a track as they are written in its JSON file."""
     import json
     return json.loads((TRACKS_DIR / f"{name}.json").read_text(encoding="utf-8")).get("obstacles", [])
 

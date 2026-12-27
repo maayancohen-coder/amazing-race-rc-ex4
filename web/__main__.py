@@ -23,6 +23,7 @@ def lan_address() -> str:
 
 
 def print_qr(url: str):
+    """Show the link as a QR code in the terminal."""
     try:
         import qrcode
     except ImportError:
@@ -34,6 +35,7 @@ def print_qr(url: str):
 
 
 def main():
+    """Start the server and print the link for the phone."""
     settings = json.loads(CONFIG.read_text(encoding="utf-8"))
     parser = argparse.ArgumentParser(description="Amazing Race web app")
     parser.add_argument("--port", type=int, default=settings.get("port", 8000))

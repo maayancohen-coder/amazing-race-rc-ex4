@@ -13,6 +13,7 @@ FONT = cv2.FONT_HERSHEY_SIMPLEX
 
 
 def _text(img, text, org, scale, color=WHITE, thickness=1):
+    """Text with a dark outline."""
     cv2.putText(img, text, org, FONT, scale, (0, 0, 0), thickness + 2, cv2.LINE_AA)
     cv2.putText(img, text, org, FONT, scale, color, thickness, cv2.LINE_AA)
 

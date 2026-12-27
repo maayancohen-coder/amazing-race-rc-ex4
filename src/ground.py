@@ -78,6 +78,7 @@ class FloorSteering:
     the path that is `reach` away, and which Wheel % gives that circle."""
 
     def __init__(self, reach: float, delay: float, link: CarLinkConfig = None):
+        """`reach` = how far ahead the target point is [m], `delay` = age of the picture [s]."""
         self.reach, self.delay = reach, delay
         self.link = link or CarLinkConfig()
         self.scale = 1.0                      # real speed / speed of the motor curve, learned while driving (kept in reset():
@@ -88,6 +89,7 @@ class FloorSteering:
         self.reset()
 
     def reset(self):
+        """Forget the path and the motion, but not how strong the battery is."""
         self._moves = []                      # (dt, distance, turned right) of the last frames
         self._speed, self._curve = 0.0, 0.0
         self._path = None                     # the last path seen, moved along with the car
@@ -171,6 +173,7 @@ class FloorSteering:
         return self._steer(self._path)
 
     def _steer(self, p):
+        """Wheel % to the point of path `p` that is `reach` away."""
         near = self._circle(p, self.reach)
         if near is None:
             return None

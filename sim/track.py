@@ -76,6 +76,8 @@ STYLES = {
 
 @dataclass
 class Obstacle:
+    """A box on the track: its place, size [m] and color."""
+
     x: float
     y: float
     size: float
@@ -84,6 +86,8 @@ class Obstacle:
 
 @dataclass
 class TrackPosition:
+    """Where a point is, measured along the track."""
+
     index: int          # index of the nearest centerline sample
     distance: float     # distance along the centerline from the start line [m]
     offset: float       # signed lateral offset from the middle line, left is positive [m]
@@ -120,9 +124,12 @@ def _resample_closed(curve: np.ndarray, spacing: float) -> np.ndarray:
 
 
 class Track:
+    """A closed track: middle line, boundaries, obstacles, and its painted picture."""
+
     SPACING = 0.005  # distance between centerline samples [m]
 
     def __init__(self, name: str, width: float, control_points, obstacles=None):
+        """`control_points` are joined by a smooth closed curve, sampled every SPACING meters."""
         self.name = name
         self.width = width
         self.board, self.best_style, self.paint, self.photo, self.half_widths = None, None, {}, None, None
@@ -147,6 +154,7 @@ class Track:
     # ------------------------------------------------------------------ loading
     @classmethod
     def load(cls, name: str) -> "Track":
+        """Read a track by its name (sim/tracks/<name>.json) or from a file."""
         path = Path(name)
         if not path.suffix:
             path = TRACKS_DIR / f"{name}.json"
@@ -166,6 +174,7 @@ class Track:
 
     @staticmethod
     def available() -> list:
+        """The names of all the tracks in sim/tracks."""
         return sorted(p.stem for p in TRACKS_DIR.glob("*.json"))
 
     def save(self, path=None, points=None, obstacles=None) -> Path:
@@ -178,6 +187,7 @@ class Track:
         return path
 
     def _make_obstacle(self, spec: dict) -> Obstacle:
+        """An obstacle from its JSON: `at` = part of the lap (0..1), `offset` = meters to the left of the middle line."""
         i = int(spec["at"] * len(self.centerline)) % len(self.centerline)
         x, y = self.centerline[i] + spec.get("offset", 0.0) * self.normal_left[i]
         return Obstacle(float(x), float(y), spec.get("size", 0.04), tuple(spec.get("color", (0, 90, 255))))
@@ -185,6 +195,7 @@ class Track:
     # ---------------------------------------------------------------- geometry
     @property
     def boundaries(self):
+        """The left and the right solid line, as two lists of points [m]."""
         if self.half_widths is not None:
             left, right = self.half_widths["left"][:, None], self.half_widths["right"][:, None]
         else:
@@ -199,6 +210,7 @@ class Track:
         return float(self.half_widths["left" if offset > 0 else "right"][index])
 
     def start_pose(self):
+        """(x, y, heading) of the start line."""
         x, y = self.centerline[0]
         return float(x), float(y), float(self.heading[0])
 
@@ -254,6 +266,7 @@ class Track:
         return tuple(self.centerline[i])
 
     def min_radius(self) -> float:
+        """The radius of the tightest curve [m]."""
         return float(1.0 / max(np.abs(self.curvature).max(), 1e-9))
 
     def min_clearance(self) -> float:

@@ -49,6 +49,7 @@ def parse_settings(pairs):
 
 
 def run_one(job):
+    """Drive one track in one style and return its laps, times and lane departures. Runs in a process of its own."""
     track, style, laps, settings, use_memory, fps, latency_ms, real_car = job
     start = time.perf_counter()
     config = real_car_config() if real_car else SimConfig()
@@ -79,6 +80,7 @@ def run_one(job):
 
 
 def main():
+    """Drive every track in every style and save the table in results/."""
     parser = argparse.ArgumentParser(description="Benchmark the autonomous driver in the simulator")
     parser.add_argument("--tracks", nargs="+", default=Track.available(), choices=Track.available())
     parser.add_argument("--styles", nargs="+", default=sorted(STYLES), choices=sorted(STYLES))

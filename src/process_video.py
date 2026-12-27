@@ -31,6 +31,7 @@ TELEMETRY = ["wheel", "speed", "state", "track_type", "source", "confidence",
 
 
 def main():
+    """Run the detector and the driver on a video file and save the overlay, commands.csv and telemetry.csv."""
     parser = argparse.ArgumentParser(description="Lane overlay and control commands for an FPV video")
     parser.add_argument("video", help="input video file")
     parser.add_argument("--out", help="output folder (default: results/<video name>)")

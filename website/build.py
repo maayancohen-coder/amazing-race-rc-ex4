@@ -67,6 +67,7 @@ navigator.clipboard.writeText(b.previousElementSibling.textContent);b.textConten
 
 
 def page(title, body, active, depth=0):
+    """A whole HTML page with the site's menu around `body`."""
     up = "../" * depth
     nav = [("index.html", "home", "Home"), ("races.html", "races", "Races"), ("compare.html", "compare", "Compare"),
            ("notes.html", "notes", "Notes"), ("docs/index.html", "docs", "Docs"), ("run.html", "run", "Run it")]
@@ -78,6 +79,7 @@ def page(title, body, active, depth=0):
 
 
 def md(path: Path, depth: int) -> str:
+    """A Markdown document as HTML, with its links changed to the site's pages."""
     text = path.read_text(encoding="utf-8")
     text = text.replace("](docs/images/", f"]({'../' * depth}images/").replace("](images/", f"]({'../' * depth}images/")
     for src, slug, _ in DOCS:                     # links between documents stay inside the site
@@ -87,6 +89,7 @@ def md(path: Path, depth: int) -> str:
 
 
 def _num(v):
+    """A number as short text for the tables."""
     try:
         return round(float(v), 3)
     except (TypeError, ValueError):
@@ -111,6 +114,7 @@ def race_data(path: Path) -> dict:
 
 
 def build_races():
+    """The page and data of every recorded race; returns the list of races."""
     index, previous = [], {}
     for r in sorted(races.list_races(), key=lambda r: r["started"]):       # oldest first: "vs previous drive"
         d = race_data(races.race_dir(r["id"]))
@@ -141,6 +145,7 @@ def cmd(text):
 
 
 def build_run():
+    """The "Run it" page: how to install and start."""
     body = ("<h1>Run it</h1><div class=\"card\"><b>Driving needs the laptop.</b> The simulator and the real car run on the "
             "laptop (the real car over its own WiFi), so this public site cannot start a race. The web app on the laptop "
             "starts one with a single tap on <b>START</b>, from the laptop or a phone.</div>"
@@ -158,6 +163,7 @@ def build_run():
 
 
 def build():
+    """Make the whole site in _site/."""
     if OUT.exists():
         shutil.rmtree(OUT)
     (OUT / "docs").mkdir(parents=True)

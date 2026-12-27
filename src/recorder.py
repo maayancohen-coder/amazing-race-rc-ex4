@@ -11,7 +11,10 @@ COMMAND_COLUMNS = ["time", "frame", "wheel", "speed"]
 
 
 class RaceRecorder:
+    """Writes original.mp4, overlay.mp4, commands.csv and telemetry.csv, one row per frame."""
+
     def __init__(self, out_dir, fps: float, frame_size, write_original: bool = True, telemetry_columns=()):
+        """Open the files and start the thread that writes, so that recording does not slow the driving."""
         self.dir = Path(out_dir)
         self.dir.mkdir(parents=True, exist_ok=True)
         w, h = frame_size
@@ -40,6 +43,7 @@ class RaceRecorder:
         self._queue.put((time_s, frame_index, original, overlay.copy(), wheel, speed, dict(telemetry or {})))
 
     def _work(self):
+        """The writing thread: takes the frames from the queue in their order."""
         while True:
             item = self._queue.get()
             try:
@@ -52,6 +56,7 @@ class RaceRecorder:
                 self._queue.task_done()
 
     def _write(self, time_s: float, frame_index: int, original, overlay, wheel: float, speed: float, telemetry=None):
+        """Write one frame and its rows."""
         if self.original is not None:
             self.original.write(original)
         # frame number + time on the saved video, so a line of events.csv can be found in overlay.mp4
@@ -69,6 +74,7 @@ class RaceRecorder:
         self._telemetry.writerow(row)
 
     def close(self):
+        """Write everything that is waiting and close the files. Without it the videos cannot be played."""
         self._queue.put(None)                    # everything queued is written first
         self._thread.join()
         if self._error is not None:

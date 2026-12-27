@@ -14,6 +14,7 @@
 | 0.9     | 2026-12-22 | Obstacle detection and avoidance removed from Ex4 (left for the final project) |
 | 1.0     | 2026-12-24 | Matches what was built: real car interface, default driving modes, delay limits, 60-second race, open points (Section 7) |
 | 1.1     | 2026-12-27 | Final run: AC-1 reached on the real car with 4 laps in 40.7 s |
+| 1.2     | 2026-12-27 | Requirements of the final driving version (3.18), all recorded files (5.3), requirements traced to code and tests (Section 8) |
 
 ---
 
@@ -106,6 +107,8 @@ The system includes:
 ---
 
 ## 3. Functional Requirements
+
+The numbers that are missing (FR-6 to FR-10, FR-21, AC-4) belonged to obstacles, which moved to the final project (Section 7).
 
 ### 3.1 Video Input
 - **FR-1:** The system shall receive FPV video either from a recorded video file or from the car's live stream.
@@ -219,6 +222,15 @@ The system includes:
 - **FR-77:** Recorded races may optionally be copied to a cloud database (Firebase Firestore): race information, summary, events and reduced telemetry. The local `results/` folder remains the source of truth, and the system shall work fully without the cloud.
 - **FR-78:** On the real car, the app that pressed DRIVE is the operator's dead-man: if it stops communicating for more than 0.35 s, or its connection closes, the car shall pause, so it stops within 0.5 s of losing the phone. Other open pages do not keep the car driving.
 
+### 3.18 Driving the Real Car (Final Version)
+- **FR-79 (Steering by certainty):** The system shall steer by how much of the line it sees: three dashes or more are followed at once, two and one dash with a limited steering rate, and only a solid line ahead turns the car to its open side.
+- **FR-80 (Choice of side):** The side of a turn shall be a vote of the last 4 frames. For 1 s after three dashes or more showed a curve, one or two dashes shall not turn the car to the other side.
+- **FR-81 (Meters and delay):** On the real car the system shall compute the place of the lines on the floor in meters, and correct it by the distance the car drove since the picture was taken.
+- **FR-82 (Solid line ahead):** The system shall slow down before a solid line, by its distance and the car's speed.
+- **FR-83 (Stuttering video):** While frames arrive more than 0.12 s apart, the system shall drive at the corner speed at most.
+- **FR-84 (Measured speed):** The system shall measure the car's speed from the motion of the floor in the picture, because the car has no speed sensor.
+- **FR-85 (Standing still):** If the car stands still in a hard turn, the system shall add throttle step by step, up to a fixed limit, until it moves.
+
 ## 4. Non-Functional Requirements
 
 ### 4.1 Performance
@@ -268,6 +280,14 @@ The system includes:
 | `overlay.mp4` | Video | Video with middle line, target path, commands and status |
 | `commands.csv` | CSV | `time, frame, wheel, speed` – one row per frame |
 | `telemetry.csv` | CSV | All telemetry values per frame (FR-31) |
+| `events.csv` | CSV | Moments of the race: line lost and found, full lock, stops |
+| `race.json` | JSON | The choices of the race: vehicle, mode, speeds, start time |
+| `summary.json` | JSON | The race in numbers: duration, FPS, delay, how long the line was lost |
+| `violations.csv` | CSV | Simulator only: every violation (FR-68) |
+| `maps/<track>.json` | JSON | A learned track (FR-55b) |
+| `config/profiles.json` | JSON | The settings of each vehicle (FR-71) |
+
+In git the videos are small copies (`original_360p.mp4`, `overlay_360p.mp4`).
 
 ---
 
@@ -304,3 +324,31 @@ of the assignment:
 | AC-14, FR-57 (reverse and find the lane) | Tested without the car only; off by default |
 | NFR-10 (9 of 10 runs without a lane departure) | Not reached on the real car |
 | FR-6 to FR-10, FR-21, NFR-3, AC-4 (obstacles) | Moved to the final project |
+
+---
+
+## 8. Traceability: From Requirement to Code and Test
+
+| Requirements | Code | Tests |
+|---|---|---|
+| FR-1, FR-2 video | `src/car_link.py`, `src/vehicle.py`, `src/process_video.py` | `test_car_link.py`, `test_vehicle.py` |
+| FR-3 to FR-5, FR-47, FR-48 lane detection | `src/lane_detector.py` | `test_vision.py`, `test_real_mat.py`, `test_metric_lines.py` |
+| FR-11 to FR-14 control | `src/controller.py`, `src/ground.py` | `test_vision.py`, `test_turns.py` |
+| FR-15 to FR-18 fail-safe | `src/controller.py`, `web/server.py` | `test_vision.py`, `test_turns.py`, `test_web.py` |
+| FR-19 to FR-22 overlay, FR-75 HUD | `src/overlay.py`, `src/hud.py` | `test_hud.py` |
+| FR-23 to FR-25 laps | `sim/simulator.py`, `src/measure_laps.py` | `test_simulator.py`, `test_measure_laps.py` |
+| FR-26 to FR-30, FR-49 simulator | `sim/` | `test_simulator.py`, `test_real_simulator.py` |
+| FR-31 to FR-33 telemetry | `src/race.py`, `web/static/app.js` | `test_vehicle.py`, `test_web.py` |
+| FR-34 to FR-37 recording | `src/recorder.py` | `test_recorder_thread.py` |
+| FR-38 to FR-44, FR-50, FR-76 to FR-78 app and debrief | `web/` | `test_web.py` |
+| FR-45, FR-46 benchmark | `src/benchmark.py`, `src/benchmark_video.py` | `test_training.py` |
+| FR-51 to FR-56 driving modes and track map | `src/controller.py`, `src/track_memory.py` | `test_track_memory.py`, `test_map_speed.py` |
+| FR-57 to FR-61 reverse | `src/controller.py` | `test_vision.py` |
+| FR-62 to FR-65 own tracks | `sim/track_editor.py`, `sim/track.py` | `test_tracks.py` |
+| FR-66 to FR-69 violations | `sim/violations.py` | `test_violations.py` |
+| FR-70 to FR-74 simulator or real car | `src/drive.py`, `src/vehicle.py` | `test_vehicle.py` |
+| FR-79, FR-80, FR-82 steering by tiers | `src/tiers.py`, `src/controller.py` | `test_tiers.py` |
+| FR-81 meters and delay | `src/ground.py` | `test_metric_lines.py`, `test_speed_meter.py` |
+| FR-83 stuttering video | `src/controller.py` | `test_slow_video.py` |
+| FR-84 measured speed | `src/speed_meter.py` | `test_speed_meter.py` |
+| FR-85 standing still | `src/controller.py` | `test_stall_guard.py` |

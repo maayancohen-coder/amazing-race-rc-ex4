@@ -27,6 +27,8 @@ MAPS_DIR = Path(__file__).resolve().parent.parent / "maps"
 
 @dataclass
 class MemoryConfig:
+    """The settings of learning the track and finding the place on it."""
+
     spacing: float = 0.05        # one profile sample every 5 cm
     speed_scale: float = 1.2     # m/s at Speed = 100 % (only needs to be consistent, not exact)
     window: float = 2.0          # length of profile compared when matching [m]
@@ -41,6 +43,7 @@ class MemoryConfig:
 
 
 def _smooth(values, k: int = 5):
+    """Moving average of `k` values; the ends are mirrored."""
     values = np.asarray(values, float)
     if len(values) < k:
         return values
@@ -49,6 +52,7 @@ def _smooth(values, k: int = 5):
 
 
 def _corr(a, b) -> float:
+    """How alike two profiles are: 1 = the same shape, 0 = nothing in common."""
     a, b = np.asarray(a, float), np.asarray(b, float)
     if a.std() < 1e-3 or b.std() < 1e-3:
         return 0.0
@@ -56,7 +60,10 @@ def _corr(a, b) -> float:
 
 
 class TrackMemory:
+    """The map of the track: how much it bends, every 5 cm. Learned in the first lap, then used to know the next curve."""
+
     def __init__(self, name: str = "track", cfg: MemoryConfig = None):
+        """An empty map with this name."""
         self.name = name
         self.cfg = cfg or MemoryConfig()
         self.profile = []            # learned while driving
@@ -79,9 +86,11 @@ class TrackMemory:
 
     @property
     def lap_length(self) -> float:
+        """The length of the learned lap (0 = not learned)."""
         return len(self.map) * self.cfg.spacing if self.map is not None else 0.0
 
     def status(self) -> str:
+        """One line for the screen."""
         if self.ready:
             return f"map {self.name}: {self.lap_length:.1f} m, at {self.position * self.cfg.spacing:.1f} m"
         if self.map is not None:
@@ -114,6 +123,7 @@ class TrackMemory:
             self._add_sample(value)
 
     def _add_sample(self, value: float):
+        """Add the bend of the next 5 cm, and look for a full lap or for our place on the map."""
         self.profile.append(value)
         if self.map is None or (self.learning and len(self.profile) < 2.3 * len(self.map)):
             if len(self.profile) % 4 == 0:
@@ -234,6 +244,7 @@ class TrackMemory:
             self.hazards.append(int(self.position))
 
     def hazard_ahead(self, distance: float) -> bool:
+        """Was the line lost here before, within the next `distance` meters?"""
         if not self.ready or not self.hazards:
             return False
         L, k = len(self.map), int(distance / self.cfg.spacing)
@@ -241,6 +252,7 @@ class TrackMemory:
 
     # ------------------------------------------------------------ save/load
     def save(self, folder: Path = None) -> Path:
+        """Write the map to maps/<name>.json."""
         folder = Path(folder or MAPS_DIR)
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / f"{self.name}.json"
@@ -252,6 +264,7 @@ class TrackMemory:
 
     @classmethod
     def load(cls, name: str, folder: Path = None):
+        """Read a saved map, or None if there is none."""
         path = Path(folder or MAPS_DIR) / f"{name}.json"
         if not path.exists():
             return None

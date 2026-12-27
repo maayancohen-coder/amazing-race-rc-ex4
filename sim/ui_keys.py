@@ -26,4 +26,5 @@ def is_key(code: int, *chars: str) -> bool:
 
 
 def is_arrow(code: int, name: str) -> bool:
+    """Is this key code the arrow `name` (up / down / left / right)? The codes differ between systems."""
     return code in ARROWS[name]

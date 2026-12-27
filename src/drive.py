@@ -97,6 +97,7 @@ def make_parser(mode: str, car: str = "real") -> argparse.ArgumentParser:
 
 
 def parse_args(argv=None):
+    """The command line, with the defaults of the chosen vehicle from config/profiles.json."""
     argv = list(sys.argv[1:] if argv is None else argv)
     first = argparse.ArgumentParser(add_help=False)
     first.add_argument("--vehicle", choices=MODES, default="sim")
@@ -140,6 +141,7 @@ def build_vehicle(args):
 
 
 def build_race(args, vehicle) -> Race:
+    """Put the vehicle, the driver, the detector and the map together."""
     default_map = args.track if args.vehicle == "sim" else "real_track"
     race = Race(vehicle, controller_config(args), memory=make_memory(args, default_name=default_map),
                 max_speed=args.max_speed, record=args.record, results_prefix=_prefix(args), hud=args.hud,
@@ -152,6 +154,7 @@ def build_race(args, vehicle) -> Race:
 
 
 def _prefix(args):
+    """The start of the folder name in results/."""
     return f"{args.results_prefix}_{args.track}_{args.style}" if args.vehicle == "sim" else args.results_prefix
 
 
@@ -193,6 +196,7 @@ def run_window(race: Race, headless: bool = False):
 
 
 def main(argv=None):
+    """Run one race in a window: read the keys, step the race, show the picture, save at the end."""
     args = parse_args(argv)
     if args.vehicle == "sim" and args.track is None:
         from sim.menu import choose_track

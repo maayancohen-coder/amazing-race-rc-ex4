@@ -21,6 +21,14 @@ WiFi that person could also send commands straight to the car: the car's own UDP
 password at all. So the key keeps other phones out of the app; it does not make the car itself secure.
 Keep the car's WiFi to the team, and use the EMERGENCY STOP / dead-man below.
 
+**The page stays black or does not open on the phone?** Open the same link on the laptop. If it works there, the phone
+cannot reach the laptop:
+
+1. Turn off mobile data on the phone, and check that both are on the same WiFi.
+2. Some networks (a university, for example) do not let devices talk to each other: turn on the phone's hotspot, connect
+   the laptop to it, start `python -m web` again and scan the **new** QR code.
+3. Windows: search for "Allow an app through Windows Firewall" and allow Python for this kind of network.
+
 ## Screens
 
 | Screen | What you do there |

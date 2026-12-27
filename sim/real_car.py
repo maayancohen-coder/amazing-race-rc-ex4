@@ -32,6 +32,7 @@ _CURVE = [-6.14, -5.40, -4.46, -2.29, 0.0, 0.86, 1.71, 4.71, 5.71, 6.86, 8.71, 9
 
 
 def curvature(steer_byte: float) -> float:
+    """The measured curvature [1/m] at this steering byte."""
     return float(np.interp(steer_byte, _BYTES, _CURVE))
 
 
@@ -69,6 +70,7 @@ BROKEN_FRAMES = 8                # ... and comes back with this many broken pict
 
 
 def frame_interval(rng) -> float:
+    """A random time to the next frame [s], spread like the real WiFi video."""
     return float(np.interp(rng.uniform(0, 100), _PERCENT, FRAME_MS)) / 1000.0
 
 
@@ -110,6 +112,7 @@ class RealCarMotion:
     STEP = 0.005
 
     def __init__(self, rng=None, vary: bool = True):
+        """`vary` = every run gets a slightly different battery and steering trim, like real runs."""
         from src.car_link import CarLinkConfig, to_bytes
         self.link, self.to_bytes = CarLinkConfig(), to_bytes
         self.rng = rng if rng is not None else np.random.default_rng()
@@ -124,10 +127,12 @@ class RealCarMotion:
         self.last_bytes = to_bytes(50.0, 0.0, self.link)
 
     def command(self, wheel: float, speed: float):
+        """Remember a command; it starts to work after ACTUATION_DELAY."""
         steer, throttle = self.last_bytes = self.to_bytes(wheel, speed, self.link)
         self.pending.append([ACTUATION_DELAY, steer, throttle - self.link.throttle_stop])
 
     def move(self, st, dt: float, on_step=None):
+        """Drive for `dt` seconds in small steps. `on_step` is called after every step."""
         steps = max(1, int(round(dt / self.STEP)))
         h = dt / steps
         for _ in range(steps):

@@ -34,6 +34,7 @@ RESTART_GAP_S = 1.0      # a longer gap between two frames = the run was paused:
 
 
 def _f(row, key, default=0.0):
+    """A number from a telemetry row, or `default`."""
     try:
         return float(row[key])
     except (KeyError, TypeError, ValueError):
@@ -41,6 +42,7 @@ def _f(row, key, default=0.0):
 
 
 def load_run(run_dir):
+    """(telemetry rows, race.json) of a recorded run."""
     run_dir = Path(run_dir)
     with open(run_dir / "telemetry.csv", newline="", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
@@ -145,6 +147,7 @@ def metrics(rows):
 
 
 def recorded_metrics(run_dir):
+    """The numbers of the run as it was driven."""
     rows, _ = load_run(run_dir)
     return metrics(rows)
 
@@ -153,6 +156,7 @@ KEYS = ("lost_percent", "longest_loss_s", "line_lost", "wheel_full_lock", "longe
 
 
 def main():
+    """Compare what the car did with what today's code would do on the same run."""
     parser = argparse.ArgumentParser(description="Replay recorded real runs through the current code")
     parser.add_argument("runs", nargs="+")
     parser.add_argument("--video", action="store_true", help="also run the detector on original.mp4")
