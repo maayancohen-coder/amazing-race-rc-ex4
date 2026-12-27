@@ -152,6 +152,17 @@ class ControllerConfig:
     stall_wheel: float = 0.5         # only when |steer| is at least this (0..1)
     stall_boost: float = 8.0
     stall_ramp: float = 10.0
+    # MAP SPEED (#67): from the second lap on (track memory learned and localized) the car may drive faster than
+    # floor_top on what the map shows straight - up to map_top [m/s], at most map_extra % above the Top Speed - and
+    # it slows down BEFORE a curve the map knows, map_ahead [m] ahead (map_brake [m/s] per meter before it). Not
+    # while the video is late, and not for map_quiet [s] after the line was lost for more than 0.5 s. Off by
+    # default; on in the real profile. The Top Speed keys still move the cap.
+    map_speed: bool = False
+    map_top: float = 0.24
+    map_extra: float = 12.0
+    map_ahead: float = 1.2
+    map_brake: float = 0.3
+    map_quiet: float = 2.0
     wall_guard: float = 0.0
     wall_steer: float = 0.5
     wall_open: float = 0.3           # the corridor must open clearly to one side (|open_side| at least this)
@@ -227,6 +238,10 @@ class Controller:
         self._stall_seen = []        # stall guard: (age [s], measured speed) of the last stall_seconds
         self._boost = 0.0            # extra throttle now [%]
         self._stall_time = 0.0       # seconds the car has been standing while told to move
+        self._clock = 0.0            # map speed: seconds since the start
+        self._lost_for = 0.0         # ... how long the line is lost now
+        self._long_loss_at = -1e9    # ... when it was last lost for more than 0.5 s
+        self.map_active = False      # ... the map raised or planned the speed in this step (telemetry)
         if self.floor is not None:
             self.floor.reset()
 
@@ -238,6 +253,11 @@ class Controller:
             if measured_speed is not None:
                 self.floor.measured(measured_speed, dt)
         self._lock_time += dt                    # turn entry lock (#65): also counts while the line is lost
+        self._clock += dt
+        self._lost_for = 0.0 if (lane.found and lane.confidence >= self.cfg.min_confidence) else self._lost_for + dt
+        if self._lost_for > 0.5:
+            self._long_loss_at = self._clock
+        self.map_active = False
         cmd = self._step(lane, dt)
         if cmd.state in ("drive", "hold", "search"):
             cmd = self._corridor_guard(cmd, lane)
@@ -470,8 +490,30 @@ class Controller:
         cfg = self.cfg
         hardest = 9.0                                    # full lock [1/m]
         bend = min(abs(self.floor.bend), hardest)
-        speed = cfg.floor_top + (cfg.floor_corner - cfg.floor_top) * bend / hardest
-        return min(cfg.max_speed, speed_percent(speed / self.floor.scale, bend, self.floor.link))
+        top, cap = cfg.floor_top, cfg.max_speed
+        if self._map_ok():                               # map speed (#67): the second lap on
+            top, cap = cfg.map_top, cfg.max_speed + cfg.map_extra
+            self.map_active = True
+        speed = top + (cfg.floor_corner - top) * bend / hardest
+        if self.map_active:
+            speed = min(speed, self._map_plan(top))
+        return min(cap, speed_percent(speed / self.floor.scale, bend, self.floor.link))
+
+    def _map_ok(self) -> bool:
+        cfg, mem = self.cfg, self.memory
+        return (cfg.map_speed and mem is not None and mem.ready and not mem.learned_now
+                and self._clock - self._long_loss_at > cfg.map_quiet and self._slow_left <= 0)
+
+    def _map_plan(self, top: float) -> float:
+        """The fastest speed [m/s] from which every curve of the next map_ahead meters can still be taken."""
+        cfg = self.cfg
+        dist, bends = self.memory.upcoming(cfg.map_ahead)
+        if not len(dist):
+            return top
+        lag = top * cfg.floor_delay                      # what the car drives before a command acts
+        allowed = (top + (cfg.floor_corner - top) * np.minimum(1.0, np.abs(bends))
+                   + cfg.map_brake * np.maximum(0.0, dist - lag))
+        return float(min(top, allowed.min()))
 
     def _from_memory(self, dt: float):
         """The line is not seen, but it was a moment ago: keep following it as it was (state "hold")."""
