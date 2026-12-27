@@ -12,6 +12,7 @@ Published by .github/workflows/pages.yml on every push to main.
 
 import html
 import json
+import re
 import shutil
 import sys
 import time
@@ -28,6 +29,7 @@ from website.report import drive_report  # noqa: E402
 from website.videos import blur  # noqa: E402
 
 OUT = ROOT / "_site"
+FINAL = ROOT / "results" / "final_20261227_182033"
 REPO = "https://github.com/maayancohen-coder/amazing-race-rc-ex4"
 DOCS = [("README.md", "overview", "Overview"), ("docs/SRS.md", "srs", "SRS"),
         ("docs/web-app.md", "web-app", "Web app"), ("docs/real-car-setup.md", "real-car", "Real car setup"),
@@ -69,7 +71,7 @@ navigator.clipboard.writeText(b.previousElementSibling.textContent);b.textConten
 def page(title, body, active, depth=0):
     """A whole HTML page with the site's menu around `body`."""
     up = "../" * depth
-    nav = [("index.html", "home", "Home"), ("races.html", "races", "Races"), ("compare.html", "compare", "Compare"),
+    nav = [("index.html", "home", "Home"), ("final.html", "final", "Final run"), ("races.html", "races", "Races"), ("compare.html", "compare", "Compare"),
            ("notes.html", "notes", "Notes"), ("docs/index.html", "docs", "Docs"), ("run.html", "run", "Run it")]
     links = "".join(f'<a href="{up}{href}" class="{"on" if key == active else ""}">{name}</a>' for href, key, name in nav)
     return (f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" '
@@ -85,6 +87,19 @@ def md(path: Path, depth: int) -> str:
     for src, slug, _ in DOCS:                     # links between documents stay inside the site
         name = Path(src).name
         text = text.replace(f"]({src})", f"]({'../' * depth}docs/{slug}.html)").replace(f"]({name})", f"]({slug}.html)")
+    here = path.parent                            # every other file of the repository: on GitHub
+
+    def on_github(match):
+        """`](file)` -> the same file on GitHub; links of the site and of other sites stay."""
+        file = (here / match[1]).resolve()
+        if "://" in match[1] or not file.exists() or not file.is_relative_to(ROOT):
+            return match[0]
+        name = file.relative_to(ROOT).as_posix()
+        if file.suffix in (".gif", ".jpg", ".png"):
+            return f"]({REPO.replace('github.com', 'raw.githubusercontent.com')}/main/{name})"
+        return f"]({REPO}/{'tree' if file.is_dir() else 'blob'}/main/{name})"
+
+    text = re.sub(r"\]\(([^)#\s]+)\)", on_github, text)
     return markdown.markdown(text, extensions=["tables", "fenced_code", "toc", "sane_lists"])
 
 
@@ -140,6 +155,22 @@ def build_races():
     return index
 
 
+def build_final():
+    """The page of the final run. Its video is shown as it is: the team chose not to blur this one."""
+    video = FINAL / "split_screen.mp4"
+    if not video.exists():
+        return
+    (OUT / "videos").mkdir(exist_ok=True)
+    shutil.copy(video, OUT / "videos" / "final.mp4")
+    shutil.copy(FINAL / "preview.jpg", OUT / "videos" / "final.jpg")
+    body = ('<h1>Final run – 27 December 2026, 18:20</h1><p><b>4 laps of the class mat in 40.7 seconds</b>, driven by the car '
+            'itself (10.0, 9.8, 10.2 and 10.6 s).</p><video style="width:100%" controls playsinline preload="metadata" '
+            'poster="videos/final.jpg" src="videos/final.mp4"></video><p>Left: the track from above (straightened and '
+            'stabilized). Right: the car\'s camera with the HUD, at the same moment.</p>'
+            f'<p><a href="{REPO}/tree/main/results/{FINAL.name}">Times and data files</a></p>')
+    (OUT / "final.html").write_text(page("Final run", body, "final"), encoding="utf-8")
+
+
 def cmd(text):
     return f'<div class="cmd"><code>{html.escape(text)}</code><button>copy</button></div>'
 
@@ -179,6 +210,7 @@ def build():
                                              encoding="utf-8")
     all_races = build_races()
     build_run()
+    build_final()
     counts = {m: sum(r["mode"] == m for r in all_races) for m in ("sim", "real", "manual")}
     intro = ('<div class="card"><b>Start here:</b> <a href="run.html">Run it</a> (one command, then START) · '
              f'<a href="races.html">{len(all_races)} recorded races</a> (debrief, trends) · <a href="compare.html">compare drives</a> · <a href="notes.html">my notes</a> ({counts["real"]} real car, {counts["sim"]} simulator, '
