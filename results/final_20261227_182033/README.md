@@ -2,9 +2,9 @@
 
 **4 laps of the class mat in 40.7 seconds**, driven by the car itself.
 
-[![Final run](preview.jpg)](split_screen.mp4)
+[![Final run, the last of the 4 laps](last_lap.gif)](https://maayancohen-coder.github.io/amazing-race-rc-ex4/final.html)
 
-[Watch the video](split_screen.mp4) – left: the track from above, right: the car's camera with the HUD, at the same moment.
+**[▶ Watch the video](https://maayancohen-coder.github.io/amazing-race-rc-ex4/final.html)** (plays in the browser; the file is `split_screen.mp4`) – left: the track from above, right: the car's camera with the HUD, at the same moment.
 
 | Lap | Time |
 |---|---|

@@ -6,9 +6,9 @@ video feed to real-time steering and speed commands — no human in the loop.
 **Result (final run, 27 December 2026, 18:20):** the real car drives **4 laps of the class mat in 40.7 seconds** by itself
 (the minimum is one lap in 60). In the simulator: 3 to 8 laps per minute with no lane departure.
 
-[![Final run: 4 laps in 40.7 s](results/final_20261227_182033/preview.jpg)](results/final_20261227_182033/split_screen.mp4)
+[![Final run, the last of the 4 laps](results/final_20261227_182033/last_lap.gif)](https://maayancohen-coder.github.io/amazing-race-rc-ex4/final.html)
 
-[Video of the final run](results/final_20261227_182033/split_screen.mp4) - [its times and data](results/final_20261227_182033/README.md) -
+**[▶ Watch the whole final run](https://maayancohen-coder.github.io/amazing-race-rc-ex4/final.html)** (plays in the browser) - [its times and data](results/final_20261227_182033/README.md) -
 [Results and conclusions](docs/results.md) - [an earlier drive, 23 December](https://maayancohen-coder.github.io/amazing-race-rc-ex4/race.html?id=real_20261223_151339) (no sign-in needed)
 
 ## Start Here (no programming needed)

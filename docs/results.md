@@ -50,7 +50,7 @@ The simulated car touched the solid line twice; there the lane is only 5-9 cm wi
 ## Demo and final version
 
 The recorded demo is the [final run](../results/final_20261227_182033/README.md) of 27.12.2026, 18:20: 4 laps in 40.7 s, with a
-split-screen video (from above + the car's camera).
+[split-screen video](https://maayancohen-coder.github.io/amazing-race-rc-ex4/final.html) (from above + the car's camera).
 
 `main` holds the code of that run (`f1c6b08`, merged in #70 on 27.12). It drives at 40 / 30 % and steers by what it sees: three
 or more dashes, two, one, or only a wall ([turns](turns.md)). The version before it is kept in the tag `race-v1` and the branch
