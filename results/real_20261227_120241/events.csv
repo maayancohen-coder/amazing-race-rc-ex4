@@ -1,0 +1,71 @@
+time,frame,event,wheel,speed,detail
+1.060,52,line_lost,49,28,"while turning straight, lookahead before +0.01"
+1.207,53,line_found,49,28,lost for 0.15 s
+1.240,54,line_lost,49,28,"while turning straight, lookahead before +0.01"
+1.264,55,line_found,48,28,lost for 0.02 s
+1.414,56,line_lost,48,28,"while turning straight, lookahead before +0.02"
+1.431,57,line_found,47,28,lost for 0.02 s
+1.464,58,line_lost,48,28,"while turning straight, lookahead before -0.07"
+1.648,59,line_found,48,28,lost for 0.18 s
+1.688,60,line_lost,100,26,"while turning straight, lookahead before +0.01"
+1.924,62,line_found,39,27,lost for 0.24 s
+2.150,65,line_lost,46,28,"while turning straight, lookahead before +0.05"
+2.352,67,line_found,21,27,lost for 0.20 s
+2.976,76,line_lost,70,28,"while turning right, lookahead before +0.45"
+3.025,77,line_found,83,28,lost for 0.05 s
+3.065,78,line_lost,84,27,"while turning right, lookahead before +1.00"
+3.301,84,line_found,100,27,lost for 0.24 s
+3.301,84,wheel_full,100,27,right for 19 frames (0.76 s)
+3.430,87,line_lost,100,27,"while turning right, lookahead before +1.00"
+6.860,146,line_found,100,28,lost for 3.43 s
+6.860,146,wheel_full,100,28,right for 42 frames (2.57 s)
+7.321,150,line_lost,100,28,"while turning right, lookahead before -0.45"
+14.630,317,line_found,47,1,lost for 7.31 s
+15.530,340,line_lost,46,23,"while turning straight, lookahead before -0.05"
+15.700,344,line_found,46,28,lost for 0.17 s
+15.758,345,line_lost,46,28,"while turning straight, lookahead before -0.05"
+15.801,346,line_found,46,28,lost for 0.04 s
+15.829,347,line_lost,46,28,"while turning straight, lookahead before -0.05"
+16.131,354,line_found,49,28,lost for 0.30 s
+16.329,358,line_lost,50,28,"while turning straight, lookahead before +0.09"
+16.430,360,line_found,55,28,lost for 0.10 s
+17.135,371,line_lost,53,28,"while turning straight, lookahead before +0.17"
+17.162,372,line_found,76,26,lost for 0.03 s
+17.366,374,line_lost,78,26,"while turning straight, lookahead before +0.89"
+17.522,375,line_found,79,26,lost for 0.16 s
+17.570,377,line_lost,64,27,"while turning right, lookahead before +0.98"
+17.775,378,line_found,79,28,lost for 0.21 s
+18.015,382,line_lost,83,28,"while turning right, lookahead before +1.00"
+18.216,384,line_found,83,28,lost for 0.20 s
+19.334,398,line_lost,92,28,"while turning right, lookahead before +1.31"
+19.337,399,line_found,91,28,lost for 0.00 s
+21.100,427,wheel_full,100,26,right for 33 frames (1.33 s)
+22.500,461,line_lost,69,27,"while turning right, lookahead before +0.33"
+24.429,509,line_found,1,27,lost for 1.93 s
+26.129,550,line_lost,49,28,"while turning straight, lookahead before +0.06"
+26.259,553,line_found,53,28,lost for 0.13 s
+26.301,554,line_lost,53,28,"while turning straight, lookahead before +0.12"
+26.329,555,line_found,55,28,lost for 0.03 s
+26.430,557,line_lost,56,28,"while turning straight, lookahead before +0.15"
+26.459,558,line_found,58,28,lost for 0.03 s
+26.500,559,line_lost,58,28,"while turning right, lookahead before +0.19"
+26.636,562,line_found,58,28,lost for 0.14 s
+26.659,563,line_lost,58,28,"while turning right, lookahead before +0.20"
+26.800,566,line_found,54,28,lost for 0.14 s
+28.302,598,wheel_full,99,26,right for 12 frames (0.50 s)
+30.059,636,line_lost,56,27,"while turning right, lookahead before +0.16"
+30.102,637,line_found,51,28,lost for 0.04 s
+30.901,654,line_lost,52,28,"while turning straight, lookahead before +0.08"
+30.929,655,line_found,52,28,lost for 0.03 s
+31.259,662,line_lost,76,26,"while turning straight, lookahead before +0.13"
+31.330,664,line_found,76,26,lost for 0.07 s
+31.460,667,line_lost,76,26,"while turning right, lookahead before +0.37"
+31.530,668,line_found,77,26,lost for 0.07 s
+31.731,672,line_lost,77,26,"while turning right, lookahead before +0.16"
+31.799,673,line_found,78,26,lost for 0.07 s
+32.660,691,line_lost,75,28,"while turning right, lookahead before +1.00"
+32.701,692,line_found,76,28,lost for 0.04 s
+32.831,695,line_lost,76,28,"while turning right, lookahead before +0.95"
+33.033,700,line_found,0,27,lost for 0.20 s
+33.033,700,wheel_full,0,27,left for 8 frames (0.27 s)
+33.500,711,line_lost,0,28,"while turning left, lookahead before +0.91"
