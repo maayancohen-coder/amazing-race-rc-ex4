@@ -48,6 +48,7 @@ def measure(rows) -> dict:
 
 
 def simulate(job):
+    """One simulated drive with the real car's settings; returns the same numbers as a real run."""
     seed, seconds, track, settings = job
     from src.controller import Controller, ControllerConfig
     from src.lane_detector import LaneDetector
@@ -84,6 +85,7 @@ def simulate(job):
 
 
 def main():
+    """Print the real runs and the simulated ones side by side."""
     from src.benchmark import parse_settings
     parser = argparse.ArgumentParser(description="Compare the realistic simulator with real runs")
     parser.add_argument("--runs", nargs="*", default=REAL_RUNS, help="real runs (folder names in results/)")

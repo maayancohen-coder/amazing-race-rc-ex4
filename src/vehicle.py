@@ -25,6 +25,8 @@ MODES = ("sim", "real")
 
 @dataclass
 class Frame:
+    """One picture of the camera, with its time and number."""
+
     image: np.ndarray
     time: float                  # [s] since the vehicle started (simulator: simulated time)
     index: int
@@ -40,12 +42,16 @@ class Check:
     critical: bool = True        # a failed critical check blocks the start; a failed non-critical one only warns
 
     def __str__(self):
+        """One line of the preflight list."""
         mark = "OK  " if self.ok else ("FAIL" if self.critical else "WARN")
         return f"[{mark}] {self.name}: {self.detail}"
 
 
 class PreflightError(RuntimeError):
+    """A critical preflight check failed: the car must not be driven."""
+
     def __init__(self, checks):
+        """`checks` = all the checks, also the good ones."""
         self.checks = checks
         failed = [c for c in checks if c.critical and not c.ok]
         super().__init__("Preflight failed: " + "; ".join(f"{c.name} ({c.detail})" for c in failed))
@@ -71,6 +77,7 @@ class Vehicle(ABC):
         """Stop the vehicle now (emergency stop, end of the race)."""
 
     def close(self):
+        """Stop and let go of the vehicle."""
         self.stop()
 
     @property
@@ -95,6 +102,7 @@ class Vehicle(ABC):
         return []
 
     def check_ready(self) -> list:
+        """Run the preflight; raises PreflightError if a critical check failed."""
         checks = self.preflight()
         if any(c.critical and not c.ok for c in checks):
             raise PreflightError(checks)
@@ -102,17 +110,21 @@ class Vehicle(ABC):
 
     # ---- delay: how old the picture is when the command is sent, and how much the controller compensates
     def timing(self, age_ms: float) -> dict:
+        """The age of the frame and the whole delay [ms], for the telemetry."""
         return {"frame_age_ms": age_ms, "delay_ms": age_ms}
 
     @property
     def compensation_s(self) -> float:
+        """How much delay the driver should steer ahead for [s]; 0 = none."""
         return 0.0
 
     # ---- values for the shared telemetry schema (src/race.py TELEMETRY) and the screen
     def telemetry(self) -> dict:
+        """More telemetry columns that only this vehicle has."""
         return {}
 
     def status_lines(self) -> list:
+        """Lines of text for the live view."""
         return []
 
     def decorate(self, overlay):
@@ -131,6 +143,7 @@ class Vehicle(ABC):
         """Extra files for a recorded race (simulator: violations.csv)."""
 
     def summary_lines(self) -> list:
+        """Lines of text for the end of the race."""
         return []
 
     def __enter__(self):
@@ -153,6 +166,8 @@ def write_violations(path, log):
 
 @dataclass
 class SimOptions:
+    """The choices for a simulator race."""
+
     track: str = "oval"
     style: str = "white"
     obstacles: bool = False
@@ -170,10 +185,13 @@ class SimOptions:
 
 
 class SimVehicle(Vehicle):
+    """The simulator behind the same interface as the real car."""
+
     mode = "sim"
     starts_armed = True
 
     def __init__(self, options: SimOptions = None):
+        """Build the simulator: the copy of the real car, or the ideal one."""
         from sim.config import SimConfig, real_car_config
         from sim.simulator import Simulator
         self.opt = options or SimOptions()
@@ -196,6 +214,7 @@ class SimVehicle(Vehicle):
         self._pending = None         # the last command; the simulator steps when the next frame is read
 
     def read(self) -> Frame:
+        """Move the simulator by the last command and return its new picture."""
         if self._pending is not None:
             wheel, speed, dt = self._pending
             self._pending = None
@@ -206,34 +225,42 @@ class SimVehicle(Vehicle):
         return Frame(self._frame, self.state.time, self.state.frame)
 
     def _next_dt(self):
+        """Time to the next frame [s]: uneven like the real WiFi, or fixed."""
         return self.sim.frame_interval() if self.real_like else 1.0 / self.opt.fps
 
     @property
     def frame_seconds(self):
+        """The simulated time of this frame [s]."""
         return self._pending[2] if self._pending else self.sim.last_dt
 
     def drive(self, wheel, speed, dt):
+        """Keep the command; it is driven at the next read()."""
         # stepping here would change the ground truth before the race loop logged this frame's values
         self._pending = (wheel, speed, self._next_dt())
 
     def stop(self):
+        """Wheel straight, Speed 0."""
         self._pending = (50.0, 0.0, self._next_dt())
 
     def reset(self):
+        """Back to the start line."""
         self._frame, self.state = self.sim.reset()
         self._pending, self._rescues = None, 0
 
     def put_back(self):
+        """Was the car put back on the track since the last call?"""
         changed = self.state.rescues != self._rescues
         self._rescues = self.state.rescues
         return changed
 
     def finished(self):
+        """All laps driven, or the time is over."""
         st, opt = self.state, self.opt
         return bool((opt.laps and st.lap >= opt.laps) or (opt.seconds and st.time >= opt.seconds)
                     or st.time > opt.max_seconds)
 
     def preflight(self):
+        """The simulator is always ready; the list only shows what was chosen."""
         t = self.sim.track
         car = "like the real car (measured lens, motor, steering, delay)" if self.real_like else "ideal"
         return [Check("simulated car", True, car),
@@ -241,13 +268,16 @@ class SimVehicle(Vehicle):
                 Check("obstacles", True, f"{len(t.obstacles)} on the track")]
 
     def timing(self, age_ms):
+        """The frame's age plus the simulated video delay."""
         return {"frame_age_ms": age_ms, "delay_ms": self.latency_ms + age_ms}
 
     @property
     def compensation_s(self):
+        """The simulated delay, if compensation is on."""
         return self.latency_ms / 1000.0 if self.opt.compensate else 0.0
 
     def telemetry(self):
+        """What only a simulator knows: the true place, speed and laps."""
         st = self.state
         steer, throttle = self.sim.car.real.last_bytes if self.real_like else ("", "")
         return {"steer_byte": steer, "throttle_byte": throttle, "true_offset_cm": st.offset * 100, "speed_mps": st.speed_mps, "lap": st.lap, "lap_time": st.lap_time,
@@ -257,6 +287,7 @@ class SimVehicle(Vehicle):
                 "active_violations": "+".join(sorted(self.sim.violations.active))}
 
     def status_lines(self):
+        """Lap, lap time and speed."""
         st = self.state
         lines = [f"lap {st.lap}  lap time {st.lap_time:5.2f} s"]
         if self.real_like:
@@ -264,22 +295,27 @@ class SimVehicle(Vehicle):
         return lines
 
     def decorate(self, overlay):
+        """Draw the violation alert on the overlay."""
         from sim.violations import draw_alert
         return draw_alert(overlay, self.sim.violations.recent(self.state.time), self.state.time)
 
     def side_panel(self, fps, height):
+        """The simulator's panel with the map."""
         from sim.run_sim import telemetry_panel
         return telemetry_panel(self.sim, fps, height)
 
     def describe(self):
+        """The choices of this race, for race.json."""
         return {"mode": self.mode, "track": self.opt.track, "style": self.opt.style,
                 "obstacles": self.opt.obstacles, "simulated_latency_ms": self.latency_ms,
                 "simulated_car": self.opt.car, "seed": self.opt.seed, "rescues": self.state.rescues}
 
     def save_extras(self, out_dir):
+        """Write violations.csv."""
         write_violations(f"{out_dir}/violations.csv", self.sim.violations.log)
 
     def summary_lines(self):
+        """Track, laps and violations."""
         st = self.state
         lines = [f"Track: {self.sim.track.name} ({self.sim.style}), length {self.sim.track.length:.2f} m",
                  f"Laps: {st.lap}  lap times: {[round(t, 2) for t in st.lap_times]}",
@@ -293,6 +329,8 @@ class SimVehicle(Vehicle):
 # ---------------------------------------------------------------------------------------- real car
 @dataclass
 class RealOptions:
+    """The choices for a race of the real car."""
+
     link: object = None          # CarLinkConfig
     latency_ms: float = None     # camera delay; None = the last measurement (results/latency.json)
     compensate: bool = False     # compensate for the delay (experimental, Issue #10)
@@ -302,6 +340,8 @@ class RealOptions:
 
 
 class RealCarVehicle(Vehicle):
+    """The real car: video and commands over its WiFi. It starts paused."""
+
     mode = "real"
     nominal_fps = 25.0
     starts_armed = False             # the real car never moves before the operator presses Start
@@ -322,6 +362,7 @@ class RealCarVehicle(Vehicle):
         self._index = 0
 
     def read(self) -> Frame:
+        """The newest picture, or None if the video stopped."""
         image, received, _frame_id = self.link.read()
         if image is None:
             return None
@@ -332,15 +373,19 @@ class RealCarVehicle(Vehicle):
         return frame
 
     def drive(self, wheel, speed, dt):
+        """Send the command to the car now."""
         self.link.drive(wheel, speed)
 
     def stop(self):
+        """Wheel straight, Speed 0."""
         self.link.drive(50.0, 0.0)
 
     def close(self):
+        """Stop the car and close the connection."""
         self.link.close()        # CarLink.close() stops the car (several packets) before closing
 
     def preflight(self):
+        """Look at the video for 1.5 s: does it arrive, how fast, and is the delay measured?"""
         checks = []
         start = time.monotonic()
         frames = 0
@@ -364,20 +409,24 @@ class RealCarVehicle(Vehicle):
         return checks
 
     def timing(self, age_ms):
+        """The frame's age plus the measured camera delay."""
         self._program_ms = 0.9 * self._program_ms + 0.1 * age_ms
         return {"frame_age_ms": age_ms, "delay_ms": self.camera_ms + age_ms}
 
     @property
     def compensation_s(self):
+        """The measured delay, if compensation is on and the delay is known."""
         if not (self.latency_measured and self.opt.compensate):
             return 0.0
         return (self.camera_ms + self._program_ms) / 1000.0
 
     def telemetry(self):
+        """The two bytes that were really sent to the car."""
         steer, throttle = self.link.last_bytes
         return {"steer_byte": steer, "throttle_byte": throttle}
 
     def status_lines(self):
+        """Video rate, longest gap, skipped frames and delay."""
         link = self.link
         lines = [f"video {link.video_fps:4.1f} FPS   longest gap {link.video_gap_ms:4.0f} ms   "
                  f"skipped {link.frames_skipped}"]
@@ -389,6 +438,7 @@ class RealCarVehicle(Vehicle):
         return lines
 
     def describe(self):
+        """The car's addresses and delay, for race.json."""
         return {"mode": self.mode, "car_ip": self.link_cfg.ip, "rtsp": self.link_cfg.rtsp_url,
                 "camera_delay_ms": self.camera_ms if self.latency_measured else None,
                 "compensate": self.opt.compensate}

@@ -13,6 +13,7 @@ FULL_LOCK = 45.0
 
 
 def _f(row, key, default=None):
+    """A number from a telemetry row, or `default`."""
     try:
         return float(row.get(key, ""))
     except (TypeError, ValueError):
@@ -35,6 +36,7 @@ def _losses(rows):
 
 
 def _loss(rows, a, b, open_end=False):
+    """One stretch without the line: when, how long, in which turn, and whether the car found it again."""
     before = rows[max(0, a - 10):a] or rows[a:a + 1]
     wheel = mean(_f(r, "wheel", 50) for r in before)
     side = "left" if wheel < 45 else "right" if wheel > 55 else "straight"
@@ -45,11 +47,13 @@ def _loss(rows, a, b, open_end=False):
 
 
 def _verdict(score):
+    """The score (0-100) in words, with its color."""
     return ("good", "Good drive") if score >= 75 else ("warn", "OK, with clear things to fix") if score >= 50 \
         else ("bad", "Hard drive: several problems")
 
 
 def manual_report(rows, summary):
+    """The report of a drive with the keyboard."""
     steer = [_f(r, "steer_byte") for r in rows if _f(r, "steer_byte") is not None]
     thr = [_f(r, "throttle_byte") for r in rows if _f(r, "throttle_byte") is not None]
     good, lessons = [f"Manual drive of {summary.get('duration_s', 0)} s recorded ({len(rows)} commands)."], []

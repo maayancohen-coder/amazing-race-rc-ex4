@@ -25,6 +25,7 @@ from src.drive import main as drive_main
 
 
 def main(argv=None):
+    """The same as `python -m src.drive --vehicle real`."""
     argv = list(sys.argv[1:] if argv is None else argv)
     return drive_main(["--vehicle", "real", *argv])
 

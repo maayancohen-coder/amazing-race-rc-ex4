@@ -64,6 +64,7 @@ def add_link_args(parser, record: bool = True, max_speed: float = None):
 
 
 def link_config(args) -> CarLinkConfig:
+    """The car's settings from the command line."""
     return CarLinkConfig(ip=args.ip, control_port=args.port, rtsp_url=args.rtsp, max_speed=args.max_speed,
                          steer_invert=args.steer_invert, throttle_invert=args.throttle_invert,
                          throttle_forward_max=args.throttle_max, steer_range=args.steer_range,
@@ -84,6 +85,7 @@ def manual_view(frame, lane, cmd, values: dict):
 
 
 def main():
+    """Drive the real car with the arrow keys, for calibration."""
     parser = argparse.ArgumentParser(description="Drive the real car with the keyboard")
     add_link_args(parser)
     parser.add_argument("--no-detect", action="store_true", help="do not run lane detection on the video")

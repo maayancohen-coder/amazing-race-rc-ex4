@@ -30,6 +30,7 @@ PAUSE_S = 1.0             # a longer gap between two rows = the car was paused
 
 
 def _f(row, key, default=0.0):
+    """A number from a telemetry row, or `default` if it is empty or missing."""
     try:
         return float(row.get(key, default))
     except (TypeError, ValueError):
@@ -37,11 +38,13 @@ def _f(row, key, default=0.0):
 
 
 def load(run_dir):
+    """The rows of a run's telemetry.csv."""
     with open(Path(run_dir) / "telemetry.csv", newline="", encoding="utf-8") as f:
         return list(csv.DictReader(f))
 
 
 def find_events(rows):
+    """The moments worth looking at: line lost and found, full lock, stops, wheel jumps ... with their time and frame."""
     events = []
     lost_at, lock_start, lock_side, driving = None, None, 0, False
 
@@ -93,6 +96,7 @@ def find_events(rows):
 
 
 def summarize(rows, events):
+    """The numbers of the whole run (duration, FPS, line lost, delay ...) for summary.json."""
     if not rows:
         return {"frames": 0}
     if "state" not in rows[0]:                 # a manual drive (drive_manual): only the bytes sent to the car
@@ -161,6 +165,7 @@ def summarize(rows, events):
 
 
 def analyze(run_dir, quiet=False):
+    """Write events.csv and summary.json into the run's folder and print the summary."""
     run_dir = Path(run_dir)
     rows = load(run_dir)
     events = find_events(rows)
@@ -181,6 +186,7 @@ def analyze(run_dir, quiet=False):
 
 
 def main():
+    """Analyze the run folders given on the command line."""
     parser = argparse.ArgumentParser(description="Find the events of a recorded run")
     parser.add_argument("runs", nargs="+", help="run folders, e.g. results/real_20261214_205234")
     args = parser.parse_args()

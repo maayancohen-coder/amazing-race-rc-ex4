@@ -108,6 +108,7 @@ def race_argv(options: dict) -> list:
 
 
 def _number(value, name) -> float:
+    """`value` as a number, or ValueError with a message for the user."""
     if isinstance(value, bool) or not isinstance(value, (int, float, str)):
         raise ValueError(f"{name} must be a number")
     try:
@@ -123,6 +124,7 @@ class RaceManager:
     """Starts / stops the race process and keeps its newest frame, telemetry and messages."""
 
     def __init__(self, cloud: CloudSync = None, auto_sync: bool = True, settings: dict = None):
+        """No race is running yet."""
         self.settings = settings or dict(DEFAULTS)
         self.controller = None       # the live connection that pressed DRIVE: the real car's dead-man
         self.ctx = mp.get_context("spawn")          # same behaviour on Windows and Linux
@@ -138,6 +140,7 @@ class RaceManager:
 
     # ------------------------------------------------------------------ control
     def start(self, options: dict):
+        """Start a race in a process of its own. Only one race can run at a time."""
         argv = race_argv(options)
         with self.lock:
             if self.running:
@@ -156,6 +159,7 @@ class RaceManager:
         return argv
 
     def command(self, name: str):
+        """Send one of COMMANDS (drive, pause, faster, slower, reset, stop) to the running race."""
         if name not in COMMANDS:
             raise ValueError(name)
         if not self.running:
@@ -177,6 +181,7 @@ class RaceManager:
         self.commands.send("arm")
 
     def ping(self, client):
+        """The phone that pressed DRIVE is still there: the real car may go on."""
         if client is not None and client is self.controller:
             self.last_ping.value = time.time()
 
@@ -192,16 +197,20 @@ class RaceManager:
 
     @property
     def running(self):
+        """Is a race running now?"""
         return self.proc is not None and self.proc.is_alive()
 
     def snapshot(self):
+        """(number, telemetry, picture) of the newest frame."""
         return self.seq, self.telemetry, self.jpeg
 
     # ------------------------------------------------------------------ messages from the race process
     def _message(self, text, level="info"):
+        """Add a message for the app's list."""
         self.status["messages"] = (self.status["messages"] + [{"t": time.time(), "level": level, "text": text}])[-20:]
 
     def _pump(self, proc, events, frames):
+        """Thread: take pictures, telemetry and events out of the race's process."""
         while True:
             try:
                 telemetry, jpeg = frames.get(timeout=0.05)
@@ -223,6 +232,7 @@ class RaceManager:
                 return
 
     def _event(self, event):
+        """Update the status by one event of the race."""
         kind = event.get("type")
         if kind == "preflight":
             self.status["preflight"] = event["checks"]
@@ -245,6 +255,7 @@ class RaceManager:
                 threading.Thread(target=self._sync, args=(Path(event["dir"]).name,), daemon=True).start()
 
     def _sync(self, race_id):
+        """Copy a finished race to the cloud."""
         try:
             self.cloud.upload(race_id)
             self._message(f"{race_id} copied to the cloud")
@@ -252,6 +263,7 @@ class RaceManager:
             self._message(f"cloud copy failed: {error}", "warning")
 
     def shutdown(self):
+        """The server stops: stop the race first, so the car does not drive on."""
         if self.running:
             self.commands.send("stop")
             self.proc.join(timeout=5)
@@ -276,6 +288,7 @@ def create_app(key: str = None, cloud: CloudSync = None, auto_sync: bool = True,
     app.state.key, app.state.manager, app.state.cloud = key, manager, cloud
 
     def allowed(request) -> bool:
+        """Did this phone open the link with the right key?"""
         if not key:
             return True
         given = request.cookies.get(COOKIE) or request.query_params.get("key") or request.headers.get("x-race-key")
@@ -283,6 +296,7 @@ def create_app(key: str = None, cloud: CloudSync = None, auto_sync: bool = True,
 
     @app.middleware("http")
     async def check_key(request: Request, call_next):
+        """Every request to the API or the video needs the key of this session."""
         path = request.url.path
         if path.startswith(("/api", "/video")) and not allowed(request):
             return JSONResponse({"detail": "open the link or QR code shown on the laptop"}, status_code=401)
@@ -290,6 +304,7 @@ def create_app(key: str = None, cloud: CloudSync = None, auto_sync: bool = True,
 
     @app.get("/")
     def index(request: Request):
+        """The app. The first visit brings the key in the link; it is moved into a cookie."""
         given = request.query_params.get("key")
         if given is not None:
             if key and not secrets.compare_digest(given, key):
@@ -306,6 +321,7 @@ def create_app(key: str = None, cloud: CloudSync = None, auto_sync: bool = True,
     # ---------------------------------------------------------------- race control
     @app.get("/api/options")
     def options():
+        """What the user can choose from: tracks, colors, driving modes and the speed limits."""
         return {"tracks": Track.available(), "styles": sorted(STYLES), "driving_modes": DRIVING_MODES,
                 "profiles": {m: load_profile(m) for m in ("sim", "real")},
                 "cloud": {"enabled": bool(cloud and cloud.enabled), "error": cloud.error if cloud else "off"},
@@ -313,6 +329,7 @@ def create_app(key: str = None, cloud: CloudSync = None, auto_sync: bool = True,
 
     @app.post("/api/race/start")
     async def start(request: Request):
+        """Start a race with the choices of the app."""
         try:
             options = await request.json()
         except ValueError:
@@ -327,6 +344,7 @@ def create_app(key: str = None, cloud: CloudSync = None, auto_sync: bool = True,
 
     @app.post("/api/race/{name}")
     def command(name: str):
+        """Pause, speed, reset or stop the running race."""
         if name == "arm" and manager.running and manager.status.get("mode") == "real":
             # the real car is armed only over a live connection, which then is its dead-man
             raise HTTPException(409, "press DRIVE on the Live screen (needs the live connection)")

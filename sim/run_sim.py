@@ -68,6 +68,7 @@ def ground_truth_autopilot(sim: Simulator, lookahead: float = 0.25, base_speed: 
 
 
 def telemetry_panel(sim: Simulator, fps: float, height: int) -> np.ndarray:
+    """The panel beside the picture: small map, state, lap times and violations."""
     st = sim.state
     panel = np.full((height, 300, 3), 30, np.uint8)
     minimap = sim.render_topdown(280)
@@ -108,6 +109,7 @@ def hud_view(sim: Simulator, frame, lane, fps: float, process_ms: float, auto: b
 
 
 def main():
+    """Drive the simulator with the keyboard, or with the autopilot (`--auto`)."""
     parser = argparse.ArgumentParser(description="FPV RC car simulator")
     parser.add_argument("--track", choices=Track.available(),
                         help="track name; without it a menu opens to choose the track")

@@ -27,7 +27,10 @@ NEW_TRACK = "+ new track"
 
 
 class TrackMenu:
+    """The start menu: a tile with a preview for every track, and one tile to draw a new track."""
+
     def __init__(self, style: str = "white", obstacles: bool = False):
+        """Open on `class_mat` (the real mat) when its colors are chosen, else on the first track."""
         self.style = style
         self.obstacles = obstacles
         self.selected = 0
@@ -37,11 +40,13 @@ class TrackMenu:
         self._refresh()
 
     def _refresh(self):
+        """Read the list of tracks again (after a new one was drawn)."""
         self.tracks = Track.available()
         self.items = self.tracks + [NEW_TRACK]
         self.selected = min(self.selected, len(self.items) - 1)
 
     def _thumbnail(self, name: str) -> np.ndarray:
+        """The small picture of a track; made once and kept."""
         key = (name, self.style, self.obstacles)
         if key not in self._thumbs:
             track = Track.load(name)
@@ -54,12 +59,14 @@ class TrackMenu:
         return self._thumbs[key]
 
     def _tile_rect(self, i: int):
+        """(x0, y0, x1, y1) of tile number i [px]."""
         r, c = divmod(i, COLS)
         x = PAD + c * (TILE_W + PAD)
         y = HEADER_H + PAD + r * (TILE_H + PAD)
         return x, y, x + TILE_W, y + TILE_H
 
     def draw(self) -> np.ndarray:
+        """The whole menu as a picture."""
         rows = (len(self.items) + COLS - 1) // COLS
         w = PAD + COLS * (TILE_W + PAD)
         h = HEADER_H + PAD + rows * (TILE_H + PAD) + FOOTER_H
@@ -94,6 +101,7 @@ class TrackMenu:
 
     # ------------------------------------------------------------------ input
     def _on_mouse(self, event, u, v, flags, _):
+        """A click selects a tile, a double click starts it."""
         if event not in (cv2.EVENT_LBUTTONDOWN, cv2.EVENT_LBUTTONDBLCLK):
             return
         for i in range(len(self.items)):
@@ -104,6 +112,7 @@ class TrackMenu:
                     self._start = True
 
     def _open_editor(self, edit: str = None):
+        """Open the track editor, empty or with a copy of the track `edit`, then come back to the menu."""
         cv2.destroyWindow(WINDOW)
         if edit:
             track = Track.load(edit)
@@ -117,6 +126,7 @@ class TrackMenu:
         self._open_window()
 
     def _open_window(self):
+        """Open the menu's window and listen to the mouse."""
         cv2.namedWindow(WINDOW)
         cv2.setMouseCallback(WINDOW, self._on_mouse)
 
@@ -157,6 +167,7 @@ class TrackMenu:
 
 
 def choose_track(style: str = "white", obstacles: bool = False):
+    """Show the menu and return what the user chose."""
     return TrackMenu(style, obstacles).run()
 
 

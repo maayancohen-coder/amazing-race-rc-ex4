@@ -24,6 +24,7 @@ DEFAULTS = {"deadman_s": 0.35,      # real car: pause when the operator's browse
 
 
 def _send(q, item, block=False):
+    """Put an item in the queue; a full queue drops it instead of making the race wait."""
     try:
         q.put(item, block=block, timeout=1.0 if block else None)
     except queue.Full:

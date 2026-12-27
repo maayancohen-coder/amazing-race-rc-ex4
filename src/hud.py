@@ -48,17 +48,21 @@ class _Pen:
     """Drawing helpers scaled to the frame (the layout is designed for 640 px wide)."""
 
     def __init__(self, img):
+        """Draws on `img`; sizes are given for a 640 px wide picture and scaled."""
         self.img = img
         self.h, self.w = img.shape[:2]
         self.s = self.w / 640
 
     def p(self, v):
+        """A size for 640 px -> pixels of this picture."""
         return int(round(v * self.s))
 
     def t(self):
+        """The normal line thickness [px]."""
         return max(1, self.p(1.2))
 
     def text(self, text, x, y, size=0.45, color=GREEN, anchor="left", bold=False, outline=True):
+        """Text with a dark outline, so it can be read on every background."""
         scale = size * self.s
         thick = max(1, self.p(1.6 if bold else 1.0))
         (tw, th), _ = cv2.getTextSize(text, FONT, scale, thick)
@@ -72,6 +76,7 @@ class _Pen:
         return tw, th
 
     def line(self, a, b, color=GREEN, thick=None, outline=True):
+        """A line with a dark outline."""
         thick = thick or self.t()
         a, b = tuple(map(int, a)), tuple(map(int, b))
         if outline:
@@ -87,6 +92,7 @@ class _Pen:
             cv2.addWeighted(roi, 1 - alpha, np.zeros_like(roi), alpha, 0, dst=roi)
 
     def box(self, x0, y0, x1, y1, color, fill=False):
+        """A rectangle, empty or filled."""
         x0, y0, x1, y1 = map(int, (x0, y0, x1, y1))
         if fill:
             cv2.rectangle(self.img, (x0, y0), (x1, y1), color, -1, AA)
@@ -96,6 +102,7 @@ class _Pen:
 
 
 def _num(t, key, default=0.0):
+    """A number of the telemetry, or `default` if it is empty."""
     try:
         return float(t.get(key, default))
     except (TypeError, ValueError):
@@ -104,6 +111,7 @@ def _num(t, key, default=0.0):
 
 # ------------------------------------------------------------------------------------------- parts
 def _annunciators(pen, t, state):
+    """The boxes at the top left: SIM / REAL, driving mode, state and map."""
     x, y, gap = pen.p(6), pen.p(6), pen.p(4)
     mode = t.get("mode", "sim")
     items = [("REAL" if mode == "real" else "SIM", RED if mode == "real" else GREEN, True),
@@ -372,6 +380,7 @@ def _master(pen, t, state, frame_count):
 
 
 def _data_block(pen, t):
+    """Bottom left: track color, FPS, processing time and delay."""
     x, y = pen.p(8), pen.h - pen.p(62)
     delay = _num(t, "delay_ms")
     rows = [(f"TRK  {str(t.get('track_type', '?')).upper()}", GREEN),
@@ -384,6 +393,7 @@ def _data_block(pen, t):
 
 
 def _chronometer(pen, t):
+    """Bottom right: lap and times in the simulator, race time and frame number on the real car."""
     x, y = pen.w - pen.p(8), pen.h - pen.p(62)
     if t.get("lap", "") != "":
         best = t.get("best_lap", "")
@@ -400,6 +410,7 @@ def _chronometer(pen, t):
 
 
 def _banner(pen, state, armed):
+    """The large message in the middle: paused, line lost, searching, stopped."""
     if not armed:
         text, color = "PAUSED - PRESS ENTER / START TO DRIVE", AMBER
     elif state in STATE_BANNERS and state != "e-stop":

@@ -31,6 +31,7 @@ def race_dir(race_id: str, root: Path = None) -> Path:
 
 
 def _read_json(path: Path):
+    """The JSON file, or {} if it is missing or broken."""
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -38,6 +39,7 @@ def _read_json(path: Path):
 
 
 def _started(path: Path, info: dict):
+    """When the race started: from race.json, or from the folder's name."""
     if info.get("started"):
         return info["started"]
     match = re.search(r"(\d{8})_(\d{6})", path.name)
@@ -47,6 +49,7 @@ def _started(path: Path, info: dict):
 
 
 def describe(path: Path) -> dict:
+    """One race for the list: its name, vehicle, time and main numbers."""
     info, summary = _read_json(path / "race.json"), _read_json(path / "summary.json")
     prefix = path.name.split("_")[0]
     mode = (info.get("mode") or summary.get("mode")
@@ -58,6 +61,7 @@ def describe(path: Path) -> dict:
 
 
 def list_races(root: Path = None) -> list:
+    """All the recorded races."""
     root = root or RESULTS
     if not root.exists():
         return []
@@ -66,6 +70,7 @@ def list_races(root: Path = None) -> list:
 
 
 def _number(value):
+    """The CSV value as a number; text stays text and empty becomes None."""
     try:
         return round(float(value), 4)
     except (TypeError, ValueError):
@@ -81,6 +86,7 @@ def load_telemetry(path: Path, columns=DEBRIEF_COLUMNS, every: int = 1) -> dict:
 
 
 def load_events(path: Path) -> list:
+    """The events of a race, for the timeline."""
     events = []
     file = path / "events.csv"
     if file.exists():
@@ -90,6 +96,7 @@ def load_events(path: Path) -> list:
 
 
 def details(race_id: str, root: Path = None) -> dict:
+    """Everything the debrief shows about one race."""
     path = race_dir(race_id, root)
     return {**describe(path), "info": _read_json(path / "race.json"), "events": load_events(path),
             "telemetry": load_telemetry(path)}
@@ -100,10 +107,12 @@ class FrameReader:
     (The videos are MPEG-4 Part 2, which browsers cannot play, so the page shows them frame by frame.)"""
 
     def __init__(self):
+        """No video is open yet."""
         self._lock = threading.Lock()
         self._race, self._cap, self._next = None, None, 0
 
     def jpeg(self, race_id: str, index: int, root: Path = None, quality: int = 75) -> bytes:
+        """Frame number `index` of the overlay video as a JPEG."""
         path = race_dir(race_id, root) / "overlay.mp4"
         with self._lock:
             if self._race != race_id or self._cap is None:

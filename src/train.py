@@ -76,6 +76,7 @@ def drive_score(job):
 
 
 def video_score(job):
+    """How good these detector settings are on one video: usable frames minus jumps."""
     path, detector, max_frames = job
     row = measure(path, detector, max_frames)
     return None if row is None else row["usable_percent"] - row["jumps_per_min"]
@@ -83,6 +84,7 @@ def video_score(job):
 
 # ---------------------------------------------------------------- search
 def current_settings(target, real_car=True):
+    """The settings used today, the starting point of the training."""
     defaults = ControllerConfig() if target == "controller" else DetectorConfig()
     values = {name: getattr(defaults, name) for name in SPACE[target]}
     if target == "controller" and real_car:
@@ -103,6 +105,7 @@ def mutate(parent, target, rng, strength):
 
 
 def _typed(target, name, value):
+    """`value` in the type of this setting (int, float or bool)."""
     config = ControllerConfig if target == "controller" else DetectorConfig
     kind = {f.name: f.type for f in fields(config)}[name]
     if kind in (int, "int"):
@@ -133,6 +136,7 @@ def evolve(start, target, score, generations, children, seed, log=None):
 
 
 def mean(values):
+    """The mean without the None values."""
     values = [v for v in values if v is not None]
     return sum(values) / len(values) if values else 0.0
 
@@ -144,6 +148,7 @@ def split_videos(videos):
 
 # ---------------------------------------------------------------- program
 def main():
+    """Try small random changes, keep the better ones, and check the winner on data it was not trained on."""
     parser = argparse.ArgumentParser(description="Train the driver's settings (simulator) or the detector's (videos)")
     parser.add_argument("target", choices=sorted(SPACE))
     parser.add_argument("--generations", type=int, default=4)

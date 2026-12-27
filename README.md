@@ -24,6 +24,23 @@ video feed to real-time steering and speed commands — no human in the loop.
 
 For the real car, connect the laptop and the phone to the car's WiFi and follow the [real car guide](docs/real-car-setup.md).
 
+## The Assignment, Requirement by Requirement
+
+| Requirement | Where |
+|---|---|
+| Repository, problem and scope | this page |
+| Software requirements (SRS) | [docs/SRS.md](docs/SRS.md) |
+| Technical review of simulators | [docs/simulation-review.md](docs/simulation-review.md) |
+| A simulator close to the real car | [`sim/`](sim), [docs/real-simulator.md](docs/real-simulator.md) |
+| Control loop, the same in the simulator and on the car | [`src/controller.py`](src/controller.py), [`src/race.py`](src/race.py), [docs/turns.md](docs/turns.md) |
+| Overlay: middle line in yellow, Wheel and Speed | [`src/lane_detector.py`](src/lane_detector.py), [`src/hud.py`](src/hud.py) |
+| Training and benchmark (simulator and real videos) | [docs/training.md](docs/training.md) |
+| Testing strategy | [docs/testing-strategy.md](docs/testing-strategy.md) |
+| Recorded races: original, overlay, CSV `time, frame, wheel, speed` | [`results/`](results) |
+| Recorded demo | [final run, 27.12.2026, 18:20](results/final_20261227_182033/README.md) |
+| Simple phone app (web) | [`web/`](web), [docs/web-app.md](docs/web-app.md) |
+| Results and conclusions | [docs/results.md](docs/results.md) |
+
 ## Problem Statement
 
 Given a live first-person-view (FPV) video feed from a mini RC car, design a
@@ -48,7 +65,7 @@ computer — there is no human in the loop.
 - **Adaptive speed** – full speed on straights, braking before curves: a near sensor (where the line is
   in front of the car) steers, a far sensor (the farthest visible point of the line) sees the next curve.
 - **Track memory** – the track is learned in the first lap and saved in `maps/<track>.json`; from then on
-  the car knows the next curves before the camera sees them.
+  the car knows the next curves before the camera sees them. (In the final run on the real car the map was not active.)
 - **Driving modes** – Racing line (default in the simulator with the ideal car: wide arcs, outside-inside-outside
   through curves), Center (on the middle line, default on the real car), and Road (stay on the right side, like a real road).
 - **Violation alerts** – the simulator flashes an alert (and can beep) on lane departure, leaving the track,
@@ -172,6 +189,33 @@ chronometer (lap, lap time, best lap). `--hud classic` shows the old text panel.
 from long ones (solid boundaries), chains the dashes from the bottom up into the middle line and
 fits a curve through them. The controller steers toward the middle line a bit ahead of the car,
 slows down in curves, and applies the fail-safe when the lane is lost.
+
+## How the Final Version Drives
+
+```
+camera -> lane_detector -> controller (tiers) -> car_link -> car      about 24 times a second
+              |                 |                                      18 ms of processing per frame
+              +---- hud / overlay / recorder / telemetry ----+         about 210 ms from the lens to the command
+```
+
+1. **See.** The dashes and the solid lines are found, and their place on the floor is computed in meters.
+2. **Correct for the delay.** The picture is about 0.2 s old, so the line is moved back by the way the car drove since then.
+3. **Decide how sure we are.** Three dashes or more: follow them at once. Two or one: more gently. Only a solid line ahead:
+   turn to its open side. The side is a vote of the last 4 frames, so one wrong frame does not turn the wheel.
+4. **Set the speed.** Up to 40 % on the straights and 30 % in curves, and slower before a solid line or while the video stutters.
+5. **Send and record** Wheel and Speed; every frame is saved with all its values.
+
+| File | What it does |
+|---|---|
+| [`src/drive.py`](src/drive.py) | The program: one command for the simulator and the real car |
+| [`src/race.py`](src/race.py) | One race: read, detect, decide, drive, draw, record |
+| [`src/lane_detector.py`](src/lane_detector.py) | The picture -> middle line and solid lines |
+| [`src/controller.py`](src/controller.py), [`src/tiers.py`](src/tiers.py) | The lines -> Wheel and Speed |
+| [`src/ground.py`](src/ground.py), [`src/speed_meter.py`](src/speed_meter.py) | Meters on the floor, video delay, the car's real speed |
+| [`src/car_link.py`](src/car_link.py) | Video and commands over the car's WiFi |
+| [`config/profiles.json`](config/profiles.json) | All settings of the simulator and of the real car |
+
+The measurements behind it: [docs/turns.md](docs/turns.md).
 
 ## Training, Benchmark and Results
 

@@ -14,6 +14,7 @@ from src.vehicle import write_violations  # noqa: F401  (kept for old imports)
 
 
 def main(argv=None):
+    """The same as `python -m src.drive --vehicle sim`."""
     argv = list(sys.argv[1:] if argv is None else argv)
     return drive_main(["--vehicle", "sim", *argv])
 
