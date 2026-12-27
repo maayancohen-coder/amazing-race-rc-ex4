@@ -1,5 +1,5 @@
 """Slow video (#65): a long gap between frames caps the speed at the corner speed until frames are normal again."""
-from src.controller import Controller, ControllerConfig
+from src.controller import Command, Controller, ControllerConfig
 from src.lane_detector import LaneResult
 from src.replay import profile_config
 
@@ -19,7 +19,8 @@ def at_speed(gap=0.25):
 
 def test_real_profile_turns_it_on_and_keeps_28_26():
     cfg = profile_config()
-    assert cfg.slow_frame_gap == 0.25
+    assert cfg.slow_frame_gap == 0.12
+    assert cfg.slow_frame_recover == 5
     assert cfg.max_speed == 40 and cfg.corner_speed == 30      # exp/stay-on-track-fast: 32 %
 
 
@@ -46,3 +47,17 @@ def test_short_gaps_do_nothing_and_off_by_default():
     assert all(c.step(straight(), 0.2).speed > 26.5 for _ in range(5))
     off = at_speed(gap=0.0)
     assert off.step(straight(), 0.5).speed > 26.5
+
+
+def test_wifi_scan_bursts_keep_the_corner_speed():
+    """Run 2026-12-27 17:25: every WiFi scan (3.7 s) brings 3-4 frames together, then nothing for about 0.17 s."""
+    cfg = profile_config({"mode": "real"})
+    ctl = Controller(cfg)
+    fast = Command(50.0, cfg.max_speed)
+    for _ in range(5):                                      # warm up: normal video is not slowed down
+        assert ctl._slow_video(fast, 0.04).speed == cfg.max_speed
+    for dt in (0.17, 0.02, 0.02, 0.18, 0.03, 0.01, 0.03, 0.17):
+        assert ctl._slow_video(fast, dt).speed < cfg.max_speed
+    for _ in range(cfg.slow_frame_recover):
+        last = ctl._slow_video(fast, 0.04)
+    assert last.speed == cfg.max_speed
