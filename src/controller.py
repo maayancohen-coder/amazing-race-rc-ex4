@@ -171,6 +171,18 @@ class ControllerConfig:
     # FULL LOCK (user, 2026-12-27 14:21): steady dashes show a curve (|lookahead| >= full_lock_look) -> the wheel goes
     # to full lock toward it at once. 0 = off
     full_lock_look: float = 0.0
+    # LOCK RELEASE (run 14:44, 49.0-49.3 s: single dashes at +0.18 / -0.36 / -0.58 while the lock kept the wheel at
+    # 100, the car crossed the INNER solid line): this many readings in a row with the line straight ahead or on the
+    # other side (lookahead toward the turn <= lock_other_look) end the lock and the committed turn, also when only
+    # one or two dashes are seen. 0 = off
+    lock_other_frames: int = 0
+    lock_other_look: float = 0.2
+    # CURVE BRAKE (run 14:44, 8.1 / 23.3 / 45.0 s: full lock at 34-40 %, over the OUTER solid line): not faster than
+    # the corner speed (a) when steady dashes first show a curve (|lookahead| or |far| >= curve_brake_look) until the
+    # wheel has been turned in for turn_speedup_after, (b) at hard wheel (|steer| >= 0.8) with a solid line close
+    # ahead (wall_free < wall_guard) or the line lost. The floor model only looks at the path's bend, and the
+    # corridor guard's own speed cap is skipped when the wheel is already at full lock. 0 = off
+    curve_brake_look: float = 0.0
     # map speed safety gates (exp/stay-on-track-fast): no map speed unless the video is good - fps >= map_min_fps,
     # frame age <= map_max_age_ms, delay p95 (last 100 frames) <= map_max_delay_ms - and the map matches what the
     # car drives (correlation >= map_min_match); never near a hazard (a place where the line was lost > 0.3 s)
@@ -271,6 +283,7 @@ class Controller:
         self._lock_dir = 0.0         # locked turn direction (-1 / +1), 0 = no lock
         self._lock_steer = 0.0       # the least the wheel turns toward it (0..1)
         self._lock_time = 0.0
+        self._other_run = 0          # lock release: frames in a row with the line on the other side
         self._slow_left = 0          # slow video: normal frames still needed before full speed again
         self._stall_seen = []        # stall guard: (age [s], measured speed) of the last stall_seconds
         self._boost = 0.0            # extra throttle now [%]
@@ -323,6 +336,7 @@ class Controller:
         if cmd.state in ("drive", "hold", "search"):
             cmd = self._corridor_guard(cmd, lane)
             cmd = self._slow_video(cmd, dt)
+            cmd = self._curve_brake(cmd, lane)
         cmd = self._stall_guard(cmd, dt, measured_speed)
         self._last = cmd
         return cmd
@@ -362,6 +376,22 @@ class Controller:
             return cmd
         self._speed = min(self._speed, speed)
         return replace(cmd, speed=speed)
+
+    def _curve_brake(self, cmd: Command, lane: LaneResult) -> Command:
+        """Brake before the curve and while a hard turn is not yet safe (see curve_brake_look)."""
+        cfg = self.cfg
+        if cfg.curve_brake_look <= 0 or cmd.speed <= cfg.corner_speed:
+            return cmd
+        steady = lane.source == "dashes" and len(lane.dashes) >= 3 and lane.confidence >= 0.8
+        coming = (steady and max(abs(lane.lookahead), abs(lane.far)) >= cfg.curve_brake_look
+                  and self._turn_t < cfg.turn_speedup_after)
+        lost = not (lane.found and lane.confidence >= cfg.min_confidence)
+        close = getattr(lane, "wall_free", 1.0) < cfg.wall_guard
+        tight = abs(cmd.wheel - 50.0) >= 40.0 and (close or lost)
+        if not (coming or tight):
+            return cmd
+        self._speed = min(self._speed, cfg.corner_speed)
+        return replace(cmd, speed=cfg.corner_speed)
 
     def _hold_lock(self, cmd: Command) -> Command:
         """Turn entry lock (#67) also when the line is held, remembered or only the solids are seen: inside a confirmed
@@ -541,6 +571,8 @@ class Controller:
         weak = len(lane.dashes) < 3 or lane.confidence < 0.8
         steer = self._turn_entry(lane, steer, weak, dt)
         committed = self._commit_dir != 0 and self._commit_time <= cfg.commit_seconds
+        if cfg.lock_other_frames > 0 and self._other_run >= cfg.lock_other_frames:
+            committed = False        # (the commitment itself stays: a line lost now still holds the turn, run 22:19)
         if committed and weak and np.sign(steer) == -self._commit_dir and abs(steer) >= cfg.commit_turn:
             # a weak reading wants a hard turn the OTHER way in the middle of a committed turn: keep turning
             steer = self._commit_dir * max(abs((self._commit_wheel - 50.0) / 50.0), cfg.commit_turn)
@@ -595,6 +627,14 @@ class Controller:
                 self._lock_dir = 0.0                                      # at most this long
             elif steady and lane.lookahead * self._lock_dir < cfg.turn_lock_end:
                 self._lock_dir = 0.0                                      # the turn ended, or goes the other way
+        turning = self._lock_dir or float(self._commit_dir)
+        if cfg.lock_other_frames > 0 and turning and lane.source == "dashes" \
+                and lane.lookahead * turning <= cfg.lock_other_look:
+            self._other_run += 1
+            if self._other_run >= cfg.lock_other_frames:
+                self._lock_dir = 0.0                                      # weak, but again and again: believe it
+        else:
+            self._other_run = 0
         if steady and abs(lane.lookahead) > cfg.turn_lock:
             side = float(np.sign(lane.lookahead))
             self._far_run = self._far_run + 1 if side == self._far_dir else 1
