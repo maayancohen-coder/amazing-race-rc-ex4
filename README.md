@@ -128,7 +128,7 @@ Races can also be copied to Firebase (optional). Details: [Web app guide](docs/w
 ## Quick Start – Lane Detection and Autonomous Driving
 
 ```bash
-python -m src.process_video data/fpv/4.mp4 --show         # overlay on a real FPV video -> results/4/
+python -m src.process_video results/final_20261227_182033/original_360p.mp4 --show   # overlay on a real FPV video
 python -m src.drive --vehicle sim --track wavy --style black   # the car drives itself in the simulator (camera only)
 python -m src.drive --vehicle sim --track oval --laps 2 --record   # -> results/sim_oval_white_<date_time>/
 python -m src.drive --vehicle sim --track oval --laps 2 --seed 3            # same seed = the same run again (camera noise)
@@ -140,6 +140,8 @@ python -m src.drive --vehicle real --record                # the real car (see d
 python -m src.drive --vehicle real --record --seconds 60   # a 60-second race
 python -m src.measure_laps results/real_20261223_151339    # lap time of a recorded real drive
 ```
+
+The videos of the course are too large for git: put them in `data/fpv/` and give their path in the same way.
 
 **Simulator or real car – one program.** `--vehicle sim` (default) or `--vehicle real` switches only the
 vehicle (`src/vehicle.py`); the detector, controller, overlay, recording and telemetry are the same

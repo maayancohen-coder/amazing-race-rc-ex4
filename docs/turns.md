@@ -294,3 +294,22 @@ The profile's top speed is 28 now, the speed of these drives. To go back to the 
   first armed frame (31 in 22:19). Row i of telemetry.csv = frame i of original.mp4 / overlay.mp4: the +31 is
   a constant offset, not a skew.
 * Delay 199 ms mean = camera glass-to-glass 188 ms + frame age 10.7 ms (summary.json).
+
+## The final version: steering by tiers (2026-12-27, `src/tiers.py`)
+
+What the camera sees decides how hard the car steers. The weaker the evidence, the gentler the wheel:
+
+| Tier | What is seen | How it is used |
+|---|---|---|
+| 1 | three dashes or more | followed at once |
+| 2 | two dashes | followed gently |
+| 3 | one dash | followed very gently |
+| 4 | a solid line ahead with an open side | turn to the open side |
+| 5 | a solid line ahead, no open side | keep the side of the last frames |
+| 6 | nothing | hold the turn, then search |
+
+* The side (left / right) is a vote of the last 4 frames, so one wrong frame does not turn the wheel.
+* For 1 s after three dashes showed a curve, one or two dashes on the other side are ignored: such readings were right only
+  21 % of the time (66 cases in 4 runs). Before this rule the car broke to the wrong side in a corner.
+* The car slows down before a line that is close, by its distance in metres and the video delay.
+* While the video arrives in bursts (gaps above 0.12 s) the car drives at the corner speed.
