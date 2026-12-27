@@ -186,6 +186,7 @@ class LaneDetector:
         distance = self._add_chroma_drop(distance, lab, road)
 
         result = LaneResult()
+        result.frame_w, result.frame_h = w0, h0
         off = self._off_track()
         if off and not self._same_hue():
             return self._off_result()
@@ -219,6 +220,7 @@ class LaneDetector:
                 # still the track's hue: the solid lines ahead are real, keep them for the corridor guard
                 nothing.wall_free, nothing.open_side = result.wall_free, result.open_side
                 nothing.wall_point = result.wall_point
+                nothing.frame_w, nothing.frame_h = w0, h0
                 return nothing
             self._off_streak = 0                  # lines beat color: still on the track
             self._track_color = 0.9 * self._track_color + 0.1 * self._raw_road

@@ -187,6 +187,9 @@ class ControllerConfig:
     # 22 %, and at full lock the car stood almost still for 4 s): the corner caps (curve brake, corridor guard, slow
     # video) never go below the throttle that drives this wheel angle at corner_min_mps [m/s]. 0 = off
     corner_min_mps: float = 0.0
+    # TIERED STEERING (src/tiers.py): one mechanism decides the wheel, instead of the line + full lock + turn lock +
+    # corridor guard + re-entry limits. Needs the floor steering. False = off
+    tiers: bool = False
     # map speed safety gates (exp/stay-on-track-fast): no map speed unless the video is good - fps >= map_min_fps,
     # frame age <= map_max_age_ms, delay p95 (last 100 frames) <= map_max_delay_ms - and the map matches what the
     # car drives (correlation >= map_min_match); never near a hazard (a place where the line was lost > 0.3 s)
@@ -308,6 +311,10 @@ class Controller:
         self._turn_t, self._turn_side = 0.0, 0.0   # turn speed-up: how long the wheel is turned into the curve
         if self.floor is not None:
             self.floor.reset()
+        self.tiers = None
+        if self.cfg.tiers and self.floor is not None:
+            from src.tiers import Tiers
+            self.tiers = Tiers()
 
     # ------------------------------------------------------------------ main
     def step(self, lane: LaneResult, dt: float, measured_speed: float = None) -> Command:
@@ -335,6 +342,13 @@ class Controller:
         side = float(np.sign(self._out.wheel - 50.0)) if abs(self._out.wheel - 50.0) >= 25.0 else 0.0
         self._turn_t = self._turn_t + dt if side and side == self._turn_side else 0.0
         self._turn_side = side
+        if self.tiers is not None:
+            cmd = self._tier_step(lane, dt)
+            if cmd.state in ("drive", "hold", "search"):
+                cmd = self._slow_video(cmd, dt)
+            cmd = self._stall_guard(cmd, dt, measured_speed)
+            self._last = cmd
+            return cmd
         cmd = self._step(lane, dt)
         cmd = self._hold_lock(cmd)               # before the corridor guard: a wall ahead still wins
         cmd = self._reentry(cmd)
@@ -346,6 +360,65 @@ class Controller:
         cmd = self._stall_guard(cmd, dt, measured_speed)
         self._last = cmd
         return cmd
+
+    def _tier_step(self, lane: LaneResult, dt: float) -> Command:
+        """One mechanism for the wheel and the speed: see src/tiers.py."""
+        from src.ground import meters_ahead, speed_percent
+        cfg, tiers, floor, t = self.cfg, self.tiers, self.floor, self.tiers.cfg
+        if self.emergency_stop:
+            self._speed = 0.0
+            return Command(50.0, 0.0, "e-stop")
+        wall = meters_ahead(getattr(lane, "wall_point", None), getattr(lane, "frame_w", 0), getattr(lane, "frame_h", 0))
+        moved = floor.moved_since_picture()
+        tier = tiers.update(lane, wall, moved, floor._speed * dt, dt)
+        before = (self._last.wheel - 50.0) / 50.0
+        side = tiers.side
+
+        # ---- the angle: from the line, or how the line was seen last
+        wheel = floor.wheel(lane.path) if tier <= 3 and lane.path else None
+        if tier == 3 and wheel is not None and side and abs(wheel - 50.0) > 10 and np.sign(wheel - 50.0) != side:
+            wheel = None                                             # one dash against the vote: not followed
+        followed = wheel is not None
+        if followed:
+            self.lost_time = 0.0
+        else:
+            self.lost_time += dt
+            wheel = floor.wheel_from_memory(cfg.floor_memory)
+        steer = before if wheel is None else (wheel - 50.0) / 50.0
+        state = "drive" if followed else "hold"
+        if not followed and self.lost_time > t.hold_seconds:
+            state = "search"
+            steer = (tiers.last_side or -1.0) * t.search_turn
+        elif not followed and wheel is None and tiers.last_side:
+            steer = tiers.last_side * max(abs(before), 0.3) if side else before
+        if cfg.give_up_seconds and self.lost_time > cfg.give_up_seconds:
+            self._speed = 0.0
+            return Command(50.0, 0.0, "stop", track_side=side)
+
+        # ---- the wall ahead: harder toward the chosen side, smoothly, as it comes near the turning radius
+        # (one or two dashes near the car look straight in the middle of a curve: there the vote is believed)
+        look = max(lane.lookahead * side, lane.far * side)
+        curve = bool(side) and (not followed or look >= t.curve_look or (tier >= 2 and look > -t.side_look))
+        if curve:
+            steer = side * max(steer * side, tiers.urgency(floor._speed))
+        step = (t.fastest if tier == 1 else t.gentle) / 50.0 * min(dt, 0.055)
+        steer = float(np.clip(np.clip(steer, before - step, before + step), -1.0, 1.0))
+        wheel = 50.0 + 50.0 * steer
+
+        # ---- the speed
+        bend = floor.curve_of(wheel)
+        floor.bend = float(np.sign(bend) * max(abs(bend), abs(floor.bend))) if followed else bend
+        limit = self._floor_speed()
+        cap = self._corner_cap(Command(wheel, limit), wheel)
+        safe = tiers.safe_speed(wall, cfg.floor_delay + 0.1)
+        if safe is not None and (curve or tier >= 4):
+            limit = min(limit, max(cap, speed_percent(safe / floor.scale, bend, floor.link)))
+        coming = tiers.wall is not None and tiers.wall < t.wall_brake and abs(lane.open_side) >= 0.3
+        if tier >= 3 or coming or (curve and tiers.wall is not None and tiers.wall < t.wall_near):
+            limit = min(limit, cap)                                  # a curve with a wall ahead: brake for it now
+        self._speed = limit if limit < self._speed else min(limit, self._speed + cfg.accel_per_second * dt)
+        return Command(wheel, float(np.clip(self._speed, 0, 100)), state, 0.0, limit,
+                       visible_distance(lane, self.camera) if followed else 0.0, 0.0, side or tiers.last_side)
 
     def standing(self):
         """The operator paused the car: the command just computed is not driven."""

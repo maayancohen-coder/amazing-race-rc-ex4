@@ -30,7 +30,7 @@ TELEMETRY = ["mode", "armed", "wheel", "speed", "state", "track_type", "source",
              "steer_byte", "throttle_byte",
              # simulator ground truth
              "true_offset_cm", "lap", "lap_time", "best_lap", "departures", "collisions", "violation",
-             "active_violations", "measured_speed", "speed_scale", "map_active", "map_fallbacks", "map_position_m"]
+             "active_violations", "measured_speed", "speed_scale", "map_active", "map_fallbacks", "map_position_m", "tier", "vote", "wall_m"]
 
 
 def load_profile(mode: str) -> dict:
@@ -174,6 +174,10 @@ class Race:
                      "map_fallbacks": self.controller.map_fallbacks,
                      "map_position_m": (round(self.memory.position * self.memory.cfg.spacing, 2)
                                         if self.memory is not None and self.memory.ready else ""),
+                     "tier": self.controller.tiers.tier if self.controller.tiers else "",
+                     "vote": self.controller.tiers.vote if self.controller.tiers else "",
+                     "wall_m": (self.controller.tiers.wall if self.controller.tiers and
+                                self.controller.tiers.wall is not None else ""),
                      "race_time": frame.time, "frame": frame.index,
                      **timing, **self.vehicle.telemetry()}
         info = self._info_lines(telemetry)

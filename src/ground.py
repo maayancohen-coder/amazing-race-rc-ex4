@@ -61,6 +61,15 @@ def speed_percent(speed: float, curve: float, link: CarLinkConfig) -> float:
     return float(np.clip((throttle - low) / (high - low) * 100.0, 0.0, 100.0))
 
 
+def meters_ahead(point, frame_w: int, frame_h: int):
+    """How far from the camera a picture point lies on the floor [m], or None (above the horizon / too far)."""
+    if point is None or not frame_w or not frame_h:
+        return None
+    _, ahead = floor_map(640, 360)
+    value = ahead[int(np.clip(point[1] * 360 / frame_h, 0, 359)), int(np.clip(point[0] * 640 / frame_w, 0, 639))]
+    return float(value) if np.isfinite(value) else None
+
+
 class FloorSteering:
     """Pure pursuit on the floor, for a picture that is `delay` old.
 
@@ -119,6 +128,10 @@ class FloorSteering:
     def curve_of(self, wheel: float) -> float:
         """The curvature [1/m] this Wheel % drives, + = right."""
         return float(np.interp(wheel, self._wheels, self._curves))
+
+    def moved_since_picture(self) -> float:
+        """Meters driven since the picture that is seen now was taken."""
+        return float(sum(m[1] for m in self._moves))
 
     def path_now(self, path):
         """The path (camera points of an old picture) seen from where the car is now."""
