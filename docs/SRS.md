@@ -318,7 +318,7 @@ of the assignment:
 
 | Item | State |
 |------|-------|
-| AC-8, NFR-6 (a non-CS student starts a race) | To be checked with a student |
+| AC-8, NFR-6 (a non-CS student starts a race) | Tried on 2026-12-27 with a student who does not study computer science: it worked in 9 of 10 attempts (reported by the team). The time to start was not measured |
 | AC-11, AC-12 (racing line and track map are faster) | Implemented and safe, but not faster in our measurements |
 | AC-13 (track changed between laps) | No test |
 | AC-14, FR-57 (reverse and find the lane) | Tested without the car only; off by default |

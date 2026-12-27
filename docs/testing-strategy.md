@@ -91,7 +91,7 @@ means that the detector started to accept wrong lines.
 | AC-5 camera hidden | `test_vision.py`, `test_vehicle.py` | tested without the car |
 | AC-6 videos and CSV per race | every `--record` run | works |
 | AC-7 speed and delay | levels 2-3, `docs/latency.md` | processing: yes. Total delay is about 215 ms, within the 250 ms of NFR-2 |
-| AC-8 a non-CS student starts a race | ask a student, use a stopwatch | **not done yet** |
+| AC-8 a non-CS student starts a race | ask a student, use a stopwatch | tried on 27.12 with a non-CS student: worked in 9 of 10 attempts. The time was not measured |
 | AC-9 replay | `test_web.py` | tested |
 | AC-10 black, white and pink | level 2, `test_vision.py` | see [results](results.md) |
 | AC-11 racing line faster than center | compare `--mode racing` and `--mode center` | measured in the simulator: **not faster** |
