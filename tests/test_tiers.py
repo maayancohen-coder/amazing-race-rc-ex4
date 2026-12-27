@@ -103,3 +103,41 @@ def test_emergency_stop_wins():
     drive(c, lane(5), 20)
     c.emergency_stop = True
     assert c.step(lane(5), DT).speed == 0
+
+
+def test_dashes_without_a_floor_path_are_followed_and_never_end_in_a_stop():
+    c = ctl()
+    seen = lane(4, 0.5)
+    seen.path = []
+    cmds = drive(c, seen, int(6 / DT))
+    assert all(k.state == "drive" for k in cmds) and cmds[-1].wheel > 60 and cmds[-1].speed > 20
+
+
+def test_a_dash_against_the_vote_does_not_stop_the_car():
+    c = ctl()
+    drive(c, lane(5, 0.8), 20)
+    assert all(k.state != "stop" for k in drive(c, lane(1, -0.1), int(6 / DT)))
+
+
+def test_weak_dashes_do_not_reverse_a_curve_strong_dashes_showed():
+    # run 16:30, 65.9 - 67.0 s: right curve, then 2 wrong pieces on the left, then only the wall, open to the right
+    c = ctl()
+    drive(c, lane(5), 20)
+    drive(c, lane(4, 0.6, wall=0.5, open_side=0.3), 8)
+    cmds = drive(c, lane(2, -0.3, wall=0.55, open_side=0.4), 4) + drive(c, lane(0, wall=0.55, open_side=0.5), 6)
+    assert min(k.wheel for k in cmds) > 80 and c.tiers.side == 1
+
+
+def test_strong_dashes_still_reverse_the_side_in_an_s_bend():
+    c = ctl()
+    drive(c, lane(5, 0.6), 10)
+    cmds = drive(c, lane(5, -0.6), 5)
+    assert c.tiers.side == -1 and cmds[-1].wheel < 50
+    assert drive(c, lane(2, -0.4), 3)[-1].wheel < 50
+
+
+def test_weak_dashes_may_change_the_side_once_the_curve_is_over():
+    t = Tiers()
+    for look in [0.6] * 4 + [0.0] * 4 + [-0.4] * 5:
+        t.update(lane(5 if look >= 0 else 2, look), None, 0, 0, DT)
+    assert t.side == -1

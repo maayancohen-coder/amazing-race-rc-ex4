@@ -41,6 +41,9 @@ class TierConfig:
     margin: float = 0.03             # [m]
     react: float = 0.10              # the wheel needs this long to act: servo + one frame [s]
     dash_rules: float = 1.0          # a wall does not change a side the dashes chose in the last ... [s]
+    strong_rules: float = 1.0        # one or two dashes do not turn the side against what 3+ dashes showed in the last
+                                     # ... [s]. Measured in 4 runs: such readings were right 21 % of the time (66
+                                     # cases), readings that agree 97 % (584)
     ramp: float = 0.08               # the wheel goes from the line's angle to full lock over this distance [m]
     wall_brake: float = 0.36         # a wall this close with one side open: a curve is coming, brake before it is seen
                                      # (run 15:34, 3.26 s: 0.33 m and open to the right, the bend came 0.2 s later) [m]
@@ -69,6 +72,8 @@ class Tiers:
         self.wall = None             # meters from the camera to the solid line ahead, NOW (delay taken off)
         self._wall_age = 1e9
         self._strong = deque(maxlen=2)
+        self.strong_side, self._strong_age = 0.0, 1e9   # the last curve side 3+ dashes showed, and when [s]
+        self.against = False         # this frame's weak reading contradicts it: neither voted nor followed
         self._dash_age = 1e9         # seconds since dashes last showed a curve side
 
     def classify(self, lane) -> int:
@@ -92,10 +97,21 @@ class Tiers:
         self.tier = self.classify(lane)
         look = lane.lookahead if self.tier <= 3 else lane.open_side if self.tier == 4 else 0.0
         side = float(np.sign(look)) if abs(look) >= cfg.side_look else 0.0
+        # (run 16:30, 66.5 s, a RIGHT curve: the dashes ran together into a "solid line", two wrong pieces on the left
+        # were left over, the side went LEFT, and the wall ahead then broke the wheel all the way to the left)
+        self._strong_age += dt
+        if self.tier == 1 and abs(look) >= cfg.curve_look:
+            self.strong_side, self._strong_age = side, 0.0
+        elif self.tier == 1 and self._strong and self._strong[-1] is not None and side != self.strong_side:
+            self._strong_age = 1e9                                  # strong frames show that this curve is over
+        self.against = self.tier in (2, 3) and bool(side) and side == -self.strong_side \
+            and self._strong_age <= cfg.strong_rules
+        if self.against:
+            side = 0.0
         self._dash_age = 0.0 if self.tier <= 3 and side else self._dash_age + dt
         # (run 15:34, 19.2 s: near dashes were read as a wall that opens to the left, in a RIGHT curve)
         overruled = self.tier == 4 and self._dash_age <= cfg.dash_rules and side != self.last_side
-        if WEIGHTS[self.tier] > 0 and not overruled:
+        if WEIGHTS[self.tier] > 0 and not overruled and not self.against:
             self.votes.append((self.clock, side, WEIGHTS[self.tier]))
         while self.votes and self.clock - self.votes[0][0] > cfg.vote_age:
             self.votes.popleft()

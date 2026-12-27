@@ -376,14 +376,20 @@ class Controller:
 
         # ---- the angle: from the line, or how the line was seen last
         wheel = floor.wheel(lane.path) if tier <= 3 and lane.path else None
+        if wheel is None and tier <= 3:                              # dashes without a path on the floor: the picture
+            wheel = 50.0 + 50.0 * float(np.clip(cfg.k_lookahead * lane.lookahead, -1.0, 1.0))
         if tier == 3 and wheel is not None and side and abs(wheel - 50.0) > 10 and np.sign(wheel - 50.0) != side:
             wheel = None                                             # one dash against the vote: not followed
+        if tiers.against:
+            wheel = None                                             # against what 3+ dashes showed just now
         followed = wheel is not None
         if followed:
             self.lost_time = 0.0
         else:
             self.lost_time += dt
             wheel = floor.wheel_from_memory(cfg.floor_memory)
+            if wheel is not None and tiers._strong_age <= t.strong_rules and (wheel - 50.0) * tiers.strong_side < -5:
+                wheel = None                                         # (that memory came from such a weak reading)
         steer = before if wheel is None else (wheel - 50.0) / 50.0
         state = "drive" if followed else "hold"
         if not followed and self.lost_time > t.hold_seconds:
@@ -391,7 +397,7 @@ class Controller:
             steer = (tiers.last_side or -1.0) * t.search_turn
         elif not followed and wheel is None and tiers.last_side:
             steer = tiers.last_side * max(abs(before), 0.3) if side else before
-        if cfg.give_up_seconds and self.lost_time > cfg.give_up_seconds:
+        if cfg.give_up_seconds and self.lost_time > cfg.give_up_seconds and tier > 3:   # (never with a dash in view)
             self._speed = 0.0
             return Command(50.0, 0.0, "stop", track_side=side)
 
