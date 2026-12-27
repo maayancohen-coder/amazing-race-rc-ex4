@@ -1,6 +1,8 @@
 """Record a race (FR-34..FR-37): original video, overlay video, commands CSV and telemetry CSV."""
 
 import csv
+import queue
+import threading
 from pathlib import Path
 
 import cv2
@@ -23,8 +25,33 @@ class RaceRecorder:
         self._telemetry_file = open(self.dir / "telemetry.csv", "w", newline="", encoding="utf-8")
         self._telemetry = csv.DictWriter(self._telemetry_file, fieldnames=self.telemetry_columns, extrasaction="ignore")
         self._telemetry.writeheader()
+        # the two 1280x720 videos cost ~14 ms a frame - as much as the lane detection. They are written by a
+        # thread of their own so the driving loop does not wait for them (run 2026-12-27 13:49: processing 28 ms,
+        # frame age 46 ms, 14.4 fps). Bounded: if the disk falls behind, the loop waits instead of using memory.
+        self._queue = queue.Queue(maxsize=30)
+        self._error = None
+        self._thread = threading.Thread(target=self._work, daemon=True)
+        self._thread.start()
 
     def write(self, time_s: float, frame_index: int, original, overlay, wheel: float, speed: float, telemetry=None):
+        """Hand one frame to the writer thread (the same files, in the same order, as before)."""
+        if self._error is not None:
+            raise self._error
+        self._queue.put((time_s, frame_index, original, overlay.copy(), wheel, speed, dict(telemetry or {})))
+
+    def _work(self):
+        while True:
+            item = self._queue.get()
+            try:
+                if item is None:
+                    return
+                self._write(*item)
+            except Exception as error:           # reported by the next write() / close()
+                self._error = error
+            finally:
+                self._queue.task_done()
+
+    def _write(self, time_s: float, frame_index: int, original, overlay, wheel: float, speed: float, telemetry=None):
         if self.original is not None:
             self.original.write(original)
         # frame number + time on the saved video, so a line of events.csv can be found in overlay.mp4
@@ -42,6 +69,10 @@ class RaceRecorder:
         self._telemetry.writerow(row)
 
     def close(self):
+        self._queue.put(None)                    # everything queued is written first
+        self._thread.join()
+        if self._error is not None:
+            print(f"Recording error: {self._error}")
         for writer in (self.original, self.overlay):
             if writer is not None:
                 writer.release()

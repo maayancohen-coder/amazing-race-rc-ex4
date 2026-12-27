@@ -163,6 +163,10 @@ class ControllerConfig:
     # exits and two pauses in the profile, no lap closed in 104 s; with this the clean part closes a 7.8 m lap at
     # 81.8 s. 0 = off; on in the real profile
     learn_lost: float = 0.0
+    # the lap profile measures distance with the floor model's speed (motor curve x the scale learned from the
+    # measured speed) instead of the Speed % sent: in a curve the car is slower than its Speed % says, so the
+    # profile of each lap came out stretched differently (run 13:05: lap correlation 0.22, never learned)
+    learn_floor_odometry: bool = False
     # map speed safety gates (exp/stay-on-track-fast): no map speed unless the video is good - fps >= map_min_fps,
     # frame age <= map_max_age_ms, delay p95 (last 100 frames) <= map_max_delay_ms - and the map matches what the
     # car drives (correlation >= map_min_match); never near a hazard (a place where the line was lost > 0.3 s)
@@ -447,7 +451,10 @@ class Controller:
             else:
                 # only what the car did while really following the dashes goes into the lap profile
                 clean = seen and (cfg.learn_lost <= 0 or (lane.source == "dashes" and self._last.state == "drive"))
-                self.memory.update(dt, self._last.speed, (self._last.wheel - 50.0) / 50.0 if clean else None)
+                pace = self._last.speed
+                if cfg.learn_floor_odometry and self.floor is not None:
+                    pace = 100.0 * self.floor._speed / self.memory.cfg.speed_scale     # [m/s] as a Speed %
+                self.memory.update(dt, pace, (self._last.wheel - 50.0) / 50.0 if clean else None)
         if not seen:
             remembered = self._from_memory(dt)
             if remembered is not None:
