@@ -167,6 +167,10 @@ class ControllerConfig:
     # measured speed) instead of the Speed % sent: in a curve the car is slower than its Speed % says, so the
     # profile of each lap came out stretched differently (run 13:05: lap correlation 0.22, never learned)
     learn_floor_odometry: bool = False
+    learn_dashes_only: bool = False  # only steady dash frames go into the lap profile (others: no bend sample)
+    # FULL LOCK (user, 2026-12-27 14:21): steady dashes show a curve (|lookahead| >= full_lock_look) -> the wheel goes
+    # to full lock toward it at once. 0 = off
+    full_lock_look: float = 0.0
     # map speed safety gates (exp/stay-on-track-fast): no map speed unless the video is good - fps >= map_min_fps,
     # frame age <= map_max_age_ms, delay p95 (last 100 frames) <= map_max_delay_ms - and the map matches what the
     # car drives (correlation >= map_min_match); never near a hazard (a place where the line was lost > 0.3 s)
@@ -450,7 +454,8 @@ class Controller:
                 self.memory.restart_learning()
             else:
                 # only what the car did while really following the dashes goes into the lap profile
-                clean = seen and (cfg.learn_lost <= 0 or (lane.source == "dashes" and self._last.state == "drive"))
+                strict = cfg.learn_lost > 0 or cfg.learn_dashes_only
+                clean = seen and (not strict or (lane.source == "dashes" and self._last.state == "drive"))
                 pace = self._last.speed
                 if cfg.learn_floor_odometry and self.floor is not None:
                     pace = 100.0 * self.floor._speed / self.memory.cfg.speed_scale     # [m/s] as a Speed %
@@ -602,6 +607,11 @@ class Controller:
             self._lock_steer = abs(steer)                                 # steady readings may ease the turn
         if self._lock_dir and weak and steer * self._lock_dir < self._lock_steer:
             steer = self._lock_dir * self._lock_steer
+        if cfg.full_lock_look > 0 and steady and abs(lane.lookahead) >= cfg.full_lock_look \
+                and np.sign(lane.lookahead) == np.sign(steer):
+            steer = float(np.sign(steer))                                 # a curve: break the wheel all the way
+            if self._lock_dir == np.sign(steer):
+                self._lock_steer = 1.0
         return steer
 
     def _floor_speed(self) -> float:

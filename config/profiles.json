@@ -8,11 +8,11 @@
     "results_prefix": "sim"
   },
   "real": {
-    "top_speed": 32.0,
-    "corner_speed": 26.0,
+    "top_speed": 40.0,
+    "corner_speed": 30.0,
     "give_up": 4.0,
     "mode": "center",
-    "controller": {"commit_turn": 0.4, "commit_seconds": 2.0, "turn_lock": 0.8, "slow_frame_gap": 0.25, "stall_speed": 0.012, "map_speed": true, "learn_lost": 1.0, "reentry_max_step": 20.0, "guard_max_step": 25.0, "floor_top": 0.40, "floor_corner": 0.10, "turn_speedup": 0.5, "wall_guard": 0.65, "weak_frames": 3, "floor_reach": 0.14, "floor_memory": 0.18, "accel_per_second": 25.0},
+    "controller": {"commit_turn": 0.4, "commit_seconds": 2.0, "turn_lock": 0.8, "slow_frame_gap": 0.25, "stall_speed": 0.012, "map_speed": true, "learn_lost": 0.0, "learn_dashes_only": true, "full_lock_look": 0.6, "map_min_fps": 15.0, "map_max_age_ms": 45.0, "map_max_delay_ms": 270.0, "map_top": 0.5, "map_extra": 8.0, "reentry_max_step": 20.0, "guard_max_step": 25.0, "floor_top": 0.45, "floor_corner": 0.10, "turn_speedup": 0.5, "wall_guard": 0.65, "weak_frames": 3, "floor_reach": 0.14, "floor_memory": 0.18, "accel_per_second": 25.0},
     "detector": {"metric": true, "lines_beat_color": true, "middle_from_boundaries": false},
     "max_speed": 100.0,
     "results_prefix": "real"

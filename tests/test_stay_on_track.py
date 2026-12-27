@@ -25,9 +25,9 @@ def ctl(**kw):
 
 def test_real_profile_settings():
     cfg = profile_config()
-    assert cfg.reentry_max_step == 20 and cfg.hold_slow == 0 and cfg.map_extra == 6   # hold_slow: worse in replay
-    assert cfg.max_speed == 32 and cfg.floor_top == 0.40 and cfg.turn_speedup == 0.5
-    assert cfg.map_min_fps == 20 and cfg.map_max_delay_ms == 240 and cfg.map_min_match == 0.8
+    assert cfg.reentry_max_step == 20 and cfg.hold_slow == 0 and cfg.map_extra == 8   # hold_slow: worse in replay
+    assert cfg.max_speed == 40 and cfg.floor_top == 0.45 and cfg.turn_speedup == 0.5 and cfg.full_lock_look == 0.6
+    assert cfg.map_min_fps == 15 and cfg.map_max_delay_ms == 270 and cfg.map_min_match == 0.8
 
 
 def test_reentry_moves_the_wheel_at_most_20_per_frame():
@@ -126,3 +126,23 @@ def test_hold_and_guard_do_not_swing_the_wheel():
         wheels.append(c.step(wall, DT).wheel)
     assert max(abs(b - a) for a, b in zip(wheels, wheels[1:])) <= 25.01
     assert profile_config().guard_max_step == 25
+
+
+def test_a_curve_in_steady_dashes_breaks_the_wheel_all_the_way():
+    on = ctl(full_lock_look=0.6, turn_lock=0.8)
+    off = ctl(turn_lock=0.8)
+    assert on.step(seen(0.7), DT).wheel == 100.0
+    assert off.step(seen(0.7), DT).wheel < 90
+    assert on.step(seen(-0.7), DT).wheel == 0.0
+    assert 40 < ctl(full_lock_look=0.6, turn_lock=0.8).step(seen(0.2), DT).wheel < 70    # straight: no lock
+
+
+def test_dashes_only_learning_skips_lost_frames_without_restarting():
+    from src.track_memory import TrackMemory
+    c = Controller(ControllerConfig(learn_dashes_only=True, max_speed=30, corner_speed=26), memory=TrackMemory("t"))
+    for _ in range(60):
+        c.step(seen(0.3), DT)
+    n = len(c.memory.profile)
+    for _ in range(40):                                        # 2 s lost
+        c.step(LOST, DT)
+    assert len(c.memory.profile) >= n                          # kept (not restarted)

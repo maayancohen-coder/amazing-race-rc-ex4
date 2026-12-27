@@ -51,7 +51,7 @@ def floor_speed(c, bend=0.0):
 
 def test_real_profile_turns_it_on_and_keeps_28_26():
     cfg = profile_config()
-    assert cfg.map_speed is True and cfg.max_speed == 32 and cfg.corner_speed == 26
+    assert cfg.map_speed is True and cfg.max_speed == 40 and cfg.corner_speed == 30
 
 
 def test_faster_on_a_straight_the_map_knows_up_to_top_plus_extra():
