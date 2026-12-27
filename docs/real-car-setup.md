@@ -66,9 +66,9 @@ python -m src.drive_real --record
 
 The car starts **paused**. Put it on the track, click the window and press **ENTER** to start.
 **SPACE** stops it immediately. **↑ / ↓** make it faster / slower while driving: top speed ±5 %,
-corner speed in proportion. Defaults on the real car: top 28 %, corners 26 % (`--top-speed`,
+corner speed in proportion. Defaults on the real car: top 40 %, corners 30 % (`--top-speed`,
 `--corner-speed`). At 55–70 % the car ran off the mat in the first curve: raise step by step.
-The longest clean drive was at the default speed. `--seconds 60` ends the race after
+The final run (4 laps in 40.7 s) was at the default speed. A weak battery makes the car much slower: charge it. `--seconds 60` ends the race after
 60 seconds of driving. With `--record`, the race is saved in `results/real_<date_time>/` (original video, overlay video,
 `commands.csv`, `telemetry.csv`).
 

@@ -1,4 +1,4 @@
-# Final run – 27 December 2026, 18:20
+# Final run and recorded demo – 27 December 2026, 18:20
 
 **4 laps of the class mat in 40.7 seconds**, driven by the car itself.
 
@@ -28,4 +28,4 @@ picture made from the phone video; the car comes from every single frame. The vi
 fifth lap, not counted, the car left the track while the WiFi video was arriving in bursts. The data files hold the
 whole recording (47 s).
 
-Files: `commands.csv` (`time, frame, wheel, speed`), `telemetry.csv`, `events.csv`, `race.json`, `summary.json`.
+Files: `original_360p.mp4` and `overlay_360p.mp4` (the whole recording; the room is blurred), `commands.csv` (`time, frame, wheel, speed`), `telemetry.csv`, `events.csv`, `race.json`, `summary.json`.

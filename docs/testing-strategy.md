@@ -83,10 +83,10 @@ means that the detector started to accept wrong lines.
 
 ## Acceptance criteria - where they are checked
 
-| AC | Checked by | Status, 2026-12-24 |
+| AC | Checked by | Status, 2026-12-27 |
 |---|---|---|
-| AC-1 full lap in under 60 s | level 4 (level 2 in the simulator) | simulator: yes. Real car: **yes**, 36 s ([results](results.md)) |
-| AC-2 overlay on a real video | `python -m src.process_video data/fpv/4.mp4` | works |
+| AC-1 full lap in under 60 s | level 4 (level 2 in the simulator) | simulator: yes. Real car: **yes**, 9.8 s best lap, 4 laps in 40.7 s ([results](results.md)) |
+| AC-2 overlay on a real video | `python -m src.process_video results/final_20261227_182033/original_360p.mp4` | works |
 | AC-3 all simulator tracks | level 2 | see [results](results.md) |
 | AC-5 camera hidden | `test_vision.py`, `test_vehicle.py` | tested without the car |
 | AC-6 videos and CSV per race | every `--record` run | works |
@@ -107,7 +107,7 @@ Also missing: the real car does not count laps while it drives (only afterwards,
 - [ ] `python -m pytest` and one simulator race pass on the laptop that will be used
 - [ ] Laptop plugged in, other programs closed: `PROC` under 20 ms and `FPS` above 20 on the screen
 - [ ] No old track map: delete `maps/real_track.json`, and drive with `--no-memory`
-- [ ] Speed: the default (top 28 %, corners 26 %). Do not raise it during the race
+- [ ] Speed: the default (top 40 %, corners 30 %). Do not raise it during the race
 - [ ] Laptop on the car's WiFi, preflight passes, camera lens clean
 - [ ] `--record` is on, and someone films the track from the side with a phone
 - [ ] A recorded simulator race is ready, in case the WiFi fails
