@@ -183,6 +183,10 @@ class ControllerConfig:
     # ahead (wall_free < wall_guard) or the line lost. The floor model only looks at the path's bend, and the
     # corridor guard's own speed cap is skipped when the wheel is already at full lock. 0 = off
     curve_brake_look: float = 0.0
+    # MOVING SPEED (run 15:34, 51-55 s: the operator lowered the Top Speed to 30 %, the corner speed fell with it to
+    # 22 %, and at full lock the car stood almost still for 4 s): the corner caps (curve brake, corridor guard, slow
+    # video) never go below the throttle that drives this wheel angle at corner_min_mps [m/s]. 0 = off
+    corner_min_mps: float = 0.0
     # map speed safety gates (exp/stay-on-track-fast): no map speed unless the video is good - fps >= map_min_fps,
     # frame age <= map_max_age_ms, delay p95 (last 100 frames) <= map_max_delay_ms - and the map matches what the
     # car drives (correlation >= map_min_match); never near a hazard (a place where the line was lost > 0.3 s)
@@ -295,6 +299,7 @@ class Controller:
         self.map_fallbacks = 0       # ... how often the map was active and a gate turned it off (telemetry)
         self._map_was_ok = False
         self._fps = 0.0              # frames per second (smoothed)
+        self._mean_dt = 0.0          # [s] between frames (smoothed)
         self._frame_age = 0.0        # [ms] from the race loop (note_timing)
         self._delays = []            # [ms] the last 100 delays
         self._reentry_left = 0
@@ -313,8 +318,9 @@ class Controller:
                 self.floor.measured(measured_speed, dt)
         self._lock_time += dt                    # turn entry lock (#65): also counts while the line is lost
         self._clock += dt
-        if dt > 0:
-            self._fps = 1.0 / dt if self._fps == 0 else 0.9 * self._fps + 0.1 / dt
+        if dt > 0:                               # (the mean of dt, not of 1 / dt: frames come in bursts, #36)
+            self._mean_dt = dt if self._mean_dt == 0 else 0.9 * self._mean_dt + 0.1 * min(dt, 1.0)
+            self._fps = 1.0 / self._mean_dt
         self._lost_for = 0.0 if (lane.found and lane.confidence >= self.cfg.min_confidence) else self._lost_for + dt
         if self._lost_for > 0.5:
             self._long_loss_at = self._clock
@@ -340,6 +346,11 @@ class Controller:
         cmd = self._stall_guard(cmd, dt, measured_speed)
         self._last = cmd
         return cmd
+
+    def standing(self):
+        """The operator paused the car: the command just computed is not driven."""
+        self._speed = 0.0
+        self._last = replace(self._last, speed=0.0)
 
     def note_timing(self, delay_ms: float, frame_age_ms: float):
         """From the race loop, once per frame: the video delay and frame age gate the map speed."""
@@ -380,7 +391,8 @@ class Controller:
     def _curve_brake(self, cmd: Command, lane: LaneResult) -> Command:
         """Brake before the curve and while a hard turn is not yet safe (see curve_brake_look)."""
         cfg = self.cfg
-        if cfg.curve_brake_look <= 0 or cmd.speed <= cfg.corner_speed:
+        cap = self._corner_cap(cmd)
+        if cfg.curve_brake_look <= 0 or cmd.speed <= cap:
             return cmd
         steady = lane.source == "dashes" and len(lane.dashes) >= 3 and lane.confidence >= 0.8
         coming = (steady and max(abs(lane.lookahead), abs(lane.far)) >= cfg.curve_brake_look
@@ -390,8 +402,17 @@ class Controller:
         tight = abs(cmd.wheel - 50.0) >= 40.0 and (close or lost)
         if not (coming or tight):
             return cmd
-        self._speed = min(self._speed, cfg.corner_speed)
-        return replace(cmd, speed=cfg.corner_speed)
+        self._speed = min(self._speed, cap)
+        return replace(cmd, speed=cap)
+
+    def _corner_cap(self, cmd: Command, wheel: float = None) -> float:
+        """The corner speed, but never so little that the car stands still at this wheel angle."""
+        cfg = self.cfg
+        if cfg.corner_min_mps <= 0 or self.floor is None:
+            return cfg.corner_speed
+        from src.ground import speed_percent
+        curve = self.floor.curve_of(cmd.wheel if wheel is None else wheel)
+        return max(cfg.corner_speed, min(cfg.max_speed, speed_percent(cfg.corner_min_mps, curve, self.floor.link)))
 
     def _hold_lock(self, cmd: Command) -> Command:
         """Turn entry lock (#67) also when the line is held, remembered or only the solids are seen: inside a confirmed
@@ -440,10 +461,11 @@ class Controller:
             self._slow_left -= 1
             if self._slow_left == 0:
                 return cmd
-        if self._slow_left <= 0 or cmd.speed <= cfg.corner_speed:
+        cap = self._corner_cap(cmd)
+        if self._slow_left <= 0 or cmd.speed <= cap:
             return cmd
-        self._speed = min(self._speed, cfg.corner_speed)
-        return replace(cmd, speed=cfg.corner_speed)
+        self._speed = min(self._speed, cap)
+        return replace(cmd, speed=cap)
 
     def _corridor_guard(self, cmd: Command, lane: LaneResult) -> Command:
         """Do not drive over the solid line in front of the car: turn to the open side early enough."""
@@ -458,12 +480,13 @@ class Controller:
         need = min(1.0, cfg.wall_steer + (cfg.wall_guard - free) / cfg.wall_guard)
         if steer * side >= need:
             return cmd
-        self._speed = min(self._speed, cfg.corner_speed)        # a turn forced by the wall: not faster than a corner
         wheel = 50.0 + 50.0 * side * need
         if cfg.guard_max_step > 0:                # no wheel jumps: from where the wheel is now, a bit each frame
             prev = self._out.wheel
             wheel = prev + float(np.clip(wheel - prev, -cfg.guard_max_step, cfg.guard_max_step))
-        return replace(cmd, wheel=wheel, speed=min(cmd.speed, cfg.corner_speed), track_side=side)
+        cap = self._corner_cap(cmd, wheel)        # a turn forced by the wall: not faster than a corner
+        self._speed = min(self._speed, cap)
+        return replace(cmd, wheel=wheel, speed=min(cmd.speed, cap), track_side=side)
 
     def _step(self, lane: LaneResult, dt: float) -> Command:
         cfg = self.cfg
@@ -707,7 +730,9 @@ class Controller:
             return None
         self.lost_frames, self.lost_time = 0, 0.0
         self._wheel_at_loss, self._last_side = wheel, (wheel - 50.0) / 50.0
-        self._speed = min(self._floor_speed(), self._speed + self.cfg.accel_per_second * dt)
+        # blind: never speeds up beyond the corner speed (run 15:34, 19.7-20.2 s: 33 -> 40 % while leaving the mat)
+        faster = self._speed + self.cfg.accel_per_second * dt
+        self._speed = min(self._floor_speed(), max(self._speed, min(self.cfg.corner_speed, faster)))
         self._last = Command(wheel, self._speed, "hold", self._target, track_side=float(np.sign(wheel - 50.0)))
         return self._last
 

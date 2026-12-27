@@ -215,7 +215,11 @@ class LaneDetector:
             self._walled_out = 0
         if off:
             if len(chain) < 3:
-                return self._off_result()
+                nothing = self._off_result()
+                # still the track's hue: the solid lines ahead are real, keep them for the corridor guard
+                nothing.wall_free, nothing.open_side = result.wall_free, result.open_side
+                nothing.wall_point = result.wall_point
+                return nothing
             self._off_streak = 0                  # lines beat color: still on the track
             self._track_color = 0.9 * self._track_color + 0.1 * self._raw_road
 

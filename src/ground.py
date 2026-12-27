@@ -116,6 +116,10 @@ class FloorSteering:
         ratio = min(max(speed / model, SCALE_MIN), SCALE_MAX)
         self.scale += (ratio - self.scale) * (1 - math.exp(-min(dt, 0.2) / SCALE_TAU))
 
+    def curve_of(self, wheel: float) -> float:
+        """The curvature [1/m] this Wheel % drives, + = right."""
+        return float(np.interp(wheel, self._wheels, self._curves))
+
     def path_now(self, path):
         """The path (camera points of an old picture) seen from where the car is now."""
         p = to_car(path)

@@ -93,6 +93,12 @@ class TrackMemory:
         if self.map is None:
             self.profile, self._pending, self._distance = [], [], 0.0
 
+    def interrupted(self):
+        """The car was paused and maybe carried to another place: a half-learned lap is useless, and where the car is
+        on a finished map has to be found again."""
+        self.profile, self._pending, self._distance = [], [], 0.0
+        self.localized = False
+
     # --------------------------------------------------------------- update
     def update(self, dt: float, speed: float, bend):
         """Call once per frame. bend = lane.heading (None if the lane is not seen)."""

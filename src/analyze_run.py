@@ -26,6 +26,7 @@ from pathlib import Path
 LOST_STATES = {"search", "hold"}
 FULL_LOCK = 45.0          # |wheel - 50| at or above this = full lock
 FULL_LOCK_FRAMES = 5
+PAUSE_S = 1.0             # a longer gap between two rows = the car was paused
 
 
 def _f(row, key, default=0.0):
@@ -52,6 +53,12 @@ def find_events(rows):
     for i, row in enumerate(rows):
         state = row.get("state", "")
         lost = state in LOST_STATES
+        if i and _f(row, "time") - _f(rows[i - 1], "time") > PAUSE_S and lost_at is not None:
+            # the operator paused (and maybe carried) the car: the loss ended there, not when it drove again
+            # (run 15:34: "13.15 s" was 2.5 s of driving and 10 s of pauses)
+            add("line_found", rows[i - 1],
+                f"lost for {_f(rows[i - 1], 'time') - _f(lost_at, 'time'):.2f} s (paused)")
+            lost_at = None
         if lost and lost_at is None:
             lost_at = row
             prev = rows[i - 1] if i else row
@@ -119,7 +126,7 @@ def summarize(rows, events):
     if "frame_age_ms" in rows[0]:                     # delay = measured camera glass-to-glass + frame age (#36)
         summary["mean_frame_age_ms"] = round(sum(_f(r, "frame_age_ms") for r in rows) / n, 1)
     times_gap = [b - a for a, b in zip(times, times[1:])]
-    summary["pauses_s"] = round(sum(g for g in times_gap if g > 1.0), 1)   # telemetry gaps (paused / not armed)
+    summary["pauses_s"] = round(sum(g for g in times_gap if g > PAUSE_S), 1)   # telemetry gaps (paused / not armed)
     # exp/stay-on-track-fast: the numbers the A/B check needs
     summary["boundaries_only_frames"] = sum(1 for r in rows if r.get("source") == "boundaries"
                                             and int(_f(r, "n_dashes", 0)) == 0)
