@@ -1,6 +1,6 @@
 # Results and Conclusions
 
-Measured 21-24.12.2026 (simulator and benchmarks), real drives of 22-23.12. How to repeat the numbers: [Training and Benchmark](training.md) and
+Measured 21-24.12.2026 (simulator and benchmarks), real drives of 22-27.12. How to repeat the numbers: [Training and Benchmark](training.md) and
 [Testing Strategy](testing-strategy.md). Every drive is on the project site, with its video and graphs.
 
 ## Summary
@@ -8,7 +8,8 @@ Measured 21-24.12.2026 (simulator and benchmarks), real drives of 22-23.12. How 
 | | Simulator | Real car (class mat) |
 |---|---|---|
 | Full lap in under 60 s (minimum to pass) | **yes** | **yes** |
-| Best lap that stayed in the lane | 6.6 s (oval) | **36 s** |
+| Best lap | 6.6 s (oval) | **9.8 s** (final run, 27.12) |
+| Laps in one minute | 3 - 8 | **4 laps in 40.7 s** (final run, 27.12) |
 | Longest drive that stayed in the lane | 60 s | 54 s (the whole recording) |
 | Processing per frame | about 6-18 ms | 16-18 ms |
 | Video delay | simulated | 188 ms, about 215 ms with processing |
@@ -19,12 +20,13 @@ Speed, and drives the car around the class mat with no human in the loop.
 ## Official races
 
 Click a race to watch its video. Every folder has the original video, the overlay video and `commands.csv` (`time, frame, wheel, speed`), with one
-row per video frame. Git holds 640x360 copies of the videos with people blurred; the full videos are on the laptop.
+row per video frame. Git holds 640x360 copies of the videos, most of them with people blurred; the full videos are on the laptop.
 
 ### Real car
 
 | Folder in `results/` | Speed setting (top / corner) | Lap | What happened |
 |---|---|---|---|
+| [`final_20261227_182033`](../results/final_20261227_182033/README.md) **(final run)** | 40 / 30 % | 9.8 s | **27.12.2026, 18:20: 4 laps in 40.7 s** (10.0 / 9.8 / 10.2 / 10.6 s), measured from a video taken from above. It left the track in the fifth lap |
 | [`real_20261223_151339`](https://maayancohen-coder.github.io/amazing-race-rc-ex4/race.html?id=real_20261223_151339) | 28 / 26 % | 36 s | 54 s on the mat until the recording ended. The line was lost for 0.4 s at most |
 | [`real_20261222_222937`](https://maayancohen-coder.github.io/amazing-race-rc-ex4/race.html?id=real_20261222_222937) | 28 / 26 % | 14 s | Three laps in a row (14.0 / 13.7 / 13.9 s) with an earlier version, but the car ran wide in the U-turns. Not counted as clean |
 
