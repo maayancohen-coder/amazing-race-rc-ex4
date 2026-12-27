@@ -30,7 +30,7 @@ TELEMETRY = ["mode", "armed", "wheel", "speed", "state", "track_type", "source",
              "steer_byte", "throttle_byte",
              # simulator ground truth
              "true_offset_cm", "lap", "lap_time", "best_lap", "departures", "collisions", "violation",
-             "active_violations", "measured_speed", "speed_scale"]
+             "active_violations", "measured_speed", "speed_scale", "map_active", "map_position_m"]
 
 
 def load_profile(mode: str) -> dict:
@@ -160,6 +160,9 @@ class Race:
                      "memory": self.memory.status() if self.memory else "track memory off",
                      "measured_speed": measured[0] if measured else "",
                      "speed_scale": self.controller.floor.scale if self.controller.floor else 1.0,
+                     "map_active": int(self.controller.map_active),
+                     "map_position_m": (round(self.memory.position * self.memory.cfg.spacing, 2)
+                                        if self.memory is not None and self.memory.ready else ""),
                      "race_time": frame.time, "frame": frame.index,
                      **timing, **self.vehicle.telemetry()}
         info = self._info_lines(telemetry)
