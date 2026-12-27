@@ -46,6 +46,12 @@ class DetectorConfig:
     # track: lines seen there (floor tile seams, cables) are NOT the middle line.
     off_track_distance: float = 25.0 # color difference from the learned track surface that means "off the track"
     off_track_frames: int = 3        # frames in a row before the car counts as off the track
+    # LINES BEAT COLOR (#65): the surface color says "off the track" but a chain of at least 3 dashes is in view and
+    # the surface is still the track's hue (Lab a within off_track_distance * 0.6) -> on the track; the learned
+    # color follows. Run 2026-12-27 12:02 / 12:05 (classroom mat beside a wooden wall): the camera's white balance
+    # moved the pink by 26-29 (limit 25) and 30-55 % of the frames gave "no line" with the dashes in plain view.
+    # False = off (the simulator); on in the real profile
+    lines_beat_color: bool = False
     learn_frames: int = 8            # confident frames used to learn the track surface color
     # REAL MAT (#25): the camera is low, the mat is only the bottom of the picture, and the middle-line
     # tape is glossy (it reflects the ceiling lights and looks grey, not black).
@@ -84,6 +90,10 @@ class DetectorConfig:
     # corridor_recover_frames frames in a row with dashes in view but no chain inside the corridor, the chain may
     # cross solid lines again (a momentary far segment, like run 01:29 frame 4532, is shorter than that).
     corridor_recover_frames: int = 8
+    # (#43) two solid lines with no dashes between them are not a lane on the real mat: run 22:29, 10.0-11.3 s the
+    # car was on the infield between two parts of the track and the middle of the two solids was drawn as the
+    # line with confidence 0.70. Off in the real profile; the simulator's tracks still use it.
+    middle_from_boundaries: bool = True
     on_road_check: bool = True       # (#38) dashes need mat above AND below them (see _on_road)
     on_road_fraction: float = 0.4
     on_road_reach: int = 45          # [px] only that close below the mat edge (objects stand at the end of the mat);
@@ -176,12 +186,10 @@ class LaneDetector:
         distance = self._add_chroma_drop(distance, lab, road)
 
         result = LaneResult()
-        if self._off_track():
-            # the floor next to the track: whatever lines are there, they are not our middle line
-            result.on_track = False
-            result.track_type = self._track_type or "unknown"
-            self._prev_x = None
-            return result
+        result.frame_w, result.frame_h = w0, h0
+        off = self._off_track()
+        if off and not self._same_hue():
+            return self._off_result()
         result.track_type = self._stable_track_type(self._classify_track(road))
         mask = self._line_mask(distance)
         self._mat_top = self._surface_top(distance, mask)
@@ -206,9 +214,19 @@ class LaneDetector:
                 chain = self._chain(dashes, ref_y)
         else:
             self._walled_out = 0
+        if off:
+            if len(chain) < 3:
+                nothing = self._off_result()
+                # still the track's hue: the solid lines ahead are real, keep them for the corridor guard
+                nothing.wall_free, nothing.open_side = result.wall_free, result.open_side
+                nothing.wall_point = result.wall_point
+                nothing.frame_w, nothing.frame_h = w0, h0
+                return nothing
+            self._off_streak = 0                  # lines beat color: still on the track
+            self._track_color = 0.9 * self._track_color + 0.1 * self._raw_road
 
         left, right = self._split_boundaries(solids, chain, W)
-        fit, source = self._fit_middle(chain, left, right)
+        fit, source = self._fit_middle(chain, left, right, cfg.middle_from_boundaries)
 
         def to_frame(points):
             return [(float(x / scale), float((y + top) / scale)) for x, y in points]
@@ -288,6 +306,20 @@ class LaneDetector:
             self._learned += 1
         elif self._surface_difference(self._raw_road, self._track_color) < 0.5 * self.cfg.off_track_distance:
             self._track_color = 0.98 * self._track_color + 0.02 * self._raw_road
+
+    def _off_result(self) -> LaneResult:
+        """The floor next to the track: whatever lines are there, they are not our middle line."""
+        result = LaneResult()
+        result.on_track = False
+        result.track_type = self._track_type or "unknown"
+        self._prev_x = None
+        return result
+
+    def _same_hue(self) -> bool:
+        """Lines beat color: is the surface still the track's hue (pink stays pink, the floor is grey)?"""
+        if not self.cfg.lines_beat_color or self._raw_road is None or self._track_color is None:
+            return False
+        return abs(float(self._raw_road[1]) - float(self._track_color[1])) < 0.6 * self.cfg.off_track_distance
 
     def _off_track(self) -> bool:
         """True after a few frames in a row whose surface in front of the car is not the track."""
@@ -1072,7 +1104,7 @@ class LaneDetector:
         return pick(left), pick(right)
 
     @staticmethod
-    def _fit_middle(chain, left, right):
+    def _fit_middle(chain, left, right, use_boundaries=True):
         if len(chain) >= 3:
             ys = np.array([c[1] for c in chain])
             xs = np.array([c[0] for c in chain])
@@ -1087,7 +1119,7 @@ class LaneDetector:
                 return np.array([0.0, 0.0, (x1 + x2) / 2]), "dashes"
             slope = (x2 - x1) / (y2 - y1)
             return np.array([0.0, slope, x1 - slope * y1]), "dashes"
-        if left and right:
+        if left and right and use_boundaries:
             l, r = np.array(left, float), np.array(right, float)
             y_lo, y_hi = max(l[:, 1].min(), r[:, 1].min()), min(l[:, 1].max(), r[:, 1].max())
             if y_hi - y_lo > 10:

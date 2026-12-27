@@ -30,7 +30,7 @@ TELEMETRY = ["mode", "armed", "wheel", "speed", "state", "track_type", "source",
              "steer_byte", "throttle_byte",
              # simulator ground truth
              "true_offset_cm", "lap", "lap_time", "best_lap", "departures", "collisions", "violation",
-             "active_violations", "measured_speed", "speed_scale"]
+             "active_violations", "measured_speed", "speed_scale", "map_active", "map_fallbacks", "map_position_m", "tier", "vote", "wall_m"]
 
 
 def load_profile(mode: str) -> dict:
@@ -73,6 +73,7 @@ class Race:
         self.time_limit = 0.0        # [s] of driving, 0 = no limit (FR-24: a race is 60 s)
         self.driven_s = 0.0          # time driven so far; pauses do not count
         self.fps = 0.0
+        self._mean_gap = 0.0
         self._prev_time = None
         self._prev_loop = None
         self._t0 = None
@@ -85,6 +86,8 @@ class Race:
             return
         self.armed = True
         self.controller.reset()
+        if self.memory is not None:
+            self.memory.interrupted()            # the car may have been carried: its place on the map is not known
         # learn the track surface from NOW (the car is on the mat): while paused the real car is
         # carried around and the camera may see the floor (results/real_20261214_204137)
         self.detector.reset()
@@ -135,18 +138,25 @@ class Race:
         cmd = self.controller.step(lane, dt, measured[0] if measured else None)
         if not self.armed:
             cmd = replace(cmd, speed=0.0, state="e-stop")
+            self.controller.standing()           # paused: the car does not move, so nothing may count as driven
         cmd = replace(cmd, speed=max(-self.max_speed, min(self.max_speed, cmd.speed)))
         self.vehicle.drive(cmd.wheel, cmd.speed, dt)
         process_ms = (time.perf_counter() - start) * 1000
         age_ms = (time.monotonic() - frame.received) * 1000 if frame.received is not None else process_ms
         timing = self.vehicle.timing(age_ms)
+        if "delay_ms" in timing:
+            self.controller.note_timing(timing["delay_ms"], timing.get("frame_age_ms", age_ms))   # map speed gates
         self.controller.cfg.latency = self.vehicle.compensation_s
         if self.armed:
             save_if_learned(self.memory)
 
         now = time.perf_counter()
         if self._prev_loop is not None:
-            self.fps = 0.9 * self.fps + 0.1 / max(now - self._prev_loop, 1e-6)
+            # the mean time between frames, not the mean of 1 / time: frames come in bursts and the old number was
+            # up to 25 % too high (run 15:34: 26.1 shown, 22.7 real)
+            gap = min(max(now - self._prev_loop, 1e-6), 1.0)
+            self._mean_gap = gap if self._mean_gap == 0 else 0.9 * self._mean_gap + 0.1 * gap
+            self.fps = 1.0 / self._mean_gap
         self._prev_loop = now
 
         telemetry = {"mode": self.mode, "armed": int(self.armed), "wheel": cmd.wheel, "speed": cmd.speed,
@@ -160,6 +170,14 @@ class Race:
                      "memory": self.memory.status() if self.memory else "track memory off",
                      "measured_speed": measured[0] if measured else "",
                      "speed_scale": self.controller.floor.scale if self.controller.floor else 1.0,
+                     "map_active": int(self.controller.map_active),
+                     "map_fallbacks": self.controller.map_fallbacks,
+                     "map_position_m": (round(self.memory.position * self.memory.cfg.spacing, 2)
+                                        if self.memory is not None and self.memory.ready else ""),
+                     "tier": self.controller.tiers.tier if self.controller.tiers else "",
+                     "vote": self.controller.tiers.vote if self.controller.tiers else "",
+                     "wall_m": (self.controller.tiers.wall if self.controller.tiers and
+                                self.controller.tiers.wall is not None else ""),
                      "race_time": frame.time, "frame": frame.index,
                      **timing, **self.vehicle.telemetry()}
         info = self._info_lines(telemetry)

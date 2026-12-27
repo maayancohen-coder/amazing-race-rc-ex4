@@ -35,7 +35,9 @@ def run_folder(tmp_path_factory):
 
 def test_video_benchmark_measures_only_the_driving_frames(run_folder):
     path, = benchmark_video.find_videos([run_folder])
-    row = benchmark_video.measure(path)
+    # a simulator video: the simulator's tracks still take the middle of two solid lines (the real profile does
+    # not - on the real mat two solids without dashes are not a lane)
+    row = benchmark_video.measure(path, settings={"middle_from_boundaries": True})
     assert row["video"] == "real_test"
     assert row["frames"] == 20
     assert row["usable_percent"] > 90

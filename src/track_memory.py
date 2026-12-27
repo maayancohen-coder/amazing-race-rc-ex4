@@ -68,6 +68,8 @@ class TrackMemory:
         self.localized = False       # we know where we are on the map
         self.learning = True         # False for a map loaded from a file
         self.corrections = 0
+        self.match = 0.0             # how well the recent drive matches the map at our position (correlation)
+        self.hazards = []            # map positions [samples] where the line was lost (slower there next laps)
 
     # ---------------------------------------------------------------- status
     @property
@@ -85,6 +87,17 @@ class TrackMemory:
         if self.map is not None:
             return f"map {self.name} loaded: finding position..."
         return f"learning track: {len(self.profile) * self.cfg.spacing:.1f} m"
+
+    def restart_learning(self):
+        """Throw away a half-learned lap (the car was off the line, searching or paused): learn again from here."""
+        if self.map is None:
+            self.profile, self._pending, self._distance = [], [], 0.0
+
+    def interrupted(self):
+        """The car was paused and maybe carried to another place: a half-learned lap is useless, and where the car is
+        on a finished map has to be found again."""
+        self.profile, self._pending, self._distance = [], [], 0.0
+        self.localized = False
 
     # --------------------------------------------------------------- update
     def update(self, dt: float, speed: float, bend):
@@ -161,6 +174,7 @@ class TrackMemory:
         self.position = 0.0
         self.localized = True
         self.learned_now = True
+        self.match = 1.0
 
     def turns(self, profile) -> float:
         """How many full circles the car turns while driving this stretch of profile (+ = right)."""
@@ -181,6 +195,7 @@ class TrackMemory:
         if c > self.cfg.match_threshold:
             self.position = float(end % L)
             self.localized = True
+            self.match = float(c)
 
     def _relocate(self):
         """Correct the position estimate by matching the recent profile to the map."""
@@ -192,12 +207,14 @@ class TrackMemory:
             return
         L = len(self.map)
         best_shift, best_c = 0, 0.6
+        here = _corr(self.map[np.arange(int(self.position) - w, int(self.position)) % L], recent)
         for shift in range(-12, 13):
             end = int(self.position) + shift
             idx = np.arange(end - w, end) % L
             c = _corr(self.map[idx], recent)
             if c > best_c:
                 best_shift, best_c = shift, c
+        self.match = float(max(here, best_c if best_shift else here))
         if best_shift:
             self.position = (self.position + best_shift) % L
             self.corrections += 1
@@ -211,6 +228,17 @@ class TrackMemory:
         idx = (int(self.position) + np.arange(1, k + 1)) % len(self.map)
         return np.arange(1, k + 1) * self.cfg.spacing, self.map[idx]
 
+    def mark_hazard(self):
+        """The line was lost here: remember the place (slower here on the next laps)."""
+        if self.ready and all(abs(int(self.position) - h) > 10 for h in self.hazards):
+            self.hazards.append(int(self.position))
+
+    def hazard_ahead(self, distance: float) -> bool:
+        if not self.ready or not self.hazards:
+            return False
+        L, k = len(self.map), int(distance / self.cfg.spacing)
+        return any(0 <= (h - int(self.position)) % L <= k for h in self.hazards)
+
     # ------------------------------------------------------------ save/load
     def save(self, folder: Path = None) -> Path:
         folder = Path(folder or MAPS_DIR)
@@ -219,7 +247,7 @@ class TrackMemory:
         path.write_text(json.dumps({
             "name": self.name, "spacing": self.cfg.spacing, "speed_scale": self.cfg.speed_scale,
             "lap_length_m": round(self.lap_length, 2), "learned": time.strftime("%Y-%m-%d %H:%M"),
-            "profile": [round(float(v), 4) for v in self.map]}, indent=1), encoding="utf-8")
+            "profile": [round(float(v), 4) for v in self.map], "hazards": self.hazards}, indent=1), encoding="utf-8")
         return path
 
     @classmethod
@@ -230,6 +258,7 @@ class TrackMemory:
         data = json.loads(path.read_text(encoding="utf-8"))
         memory = cls(name, MemoryConfig(spacing=data["spacing"], speed_scale=data["speed_scale"]))
         memory.map = np.array(data["profile"])
+        memory.hazards = [int(h) for h in data.get("hazards", [])]
         memory.localized = False   # where we are on the map is found while driving
         memory.learning = False
         return memory

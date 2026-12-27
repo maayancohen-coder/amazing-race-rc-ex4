@@ -54,7 +54,9 @@ def test_0034_searches_toward_the_dash_not_away_from_it():
     new, _ = replay(RUN_0034)
     window = [(r, n) for r, n in zip(rows, new) if 13.5 <= float(r["time"]) <= 15.05]
     assert all(float(r["wheel"]) <= 5 for r, _ in window)                  # the recording: full left
-    assert all(float(n["wheel"]) >= 85 for _, n in window)                 # now: right, toward the dash
+    # now: right, toward the dash. The tiers (src/tiers.py) let one dash turn the wheel only gently, in ~0.15 s
+    assert all(float(n["wheel"]) > 50 for r, n in window if float(r["time"]) >= 13.59)
+    assert all(float(n["wheel"]) >= 85 for r, n in window if float(r["time"]) >= 13.7)
 
 
 @pytest.mark.parametrize("run", [RUN_0034, RUN_2350])
