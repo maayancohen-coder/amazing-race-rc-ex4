@@ -21,6 +21,8 @@ from dataclasses import dataclass
 
 @dataclass
 class CameraGeometry:
+    """The camera's height, tilt and view angle; turns a picture row into a distance."""
+
     height: float = 0.035        # camera height above the floor [m]
     pitch_down: float = -3.0     # tilt below the horizon [deg]; negative = tilted up
     hfov: float = 120.0          # horizontal field of view [deg] (equidistant fisheye)

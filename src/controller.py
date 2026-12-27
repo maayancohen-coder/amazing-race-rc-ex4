@@ -21,6 +21,10 @@ Other modes: "center" (follow the middle line), "road" (stay right of the middle
 TRACK MEMORY: after one lap the track is learned (src/track_memory.py); from then on the
 car knows the next curves even before the camera sees them, and brakes / positions earlier.
 
+STEERING BY TIERS (`tiers`, on for the real car): what is seen decides how hard to steer - three dashes or more, two,
+one, or only a solid line ahead (src/tiers.py). This is the version of the final run (4 laps in 40.7 s). It replaces
+several older rules below (turn lock, corridor guard, re-entry), which still work when `tiers` is off.
+
 LANE LOST: the car does NOT stop. It keeps turning toward the side where it last saw the
 middle line, at a lower "search" speed, until it finds the line again. Only if it searched
 for longer than give_up_seconds (real car: it left the mat) does it stop and wait.
@@ -37,6 +41,8 @@ from src.lane_detector import LaneResult
 
 @dataclass
 class ControllerConfig:
+    """Every setting of the driver. The real car's values are in config/profiles.json ("real" -> "controller")."""
+
     mode: str = "racing"             # "racing", "center" or "road"
 
     # steering (near sensor)
@@ -239,6 +245,8 @@ class ControllerConfig:
 
 @dataclass
 class Command:
+    """What the car gets for one frame: Wheel %, Speed % and why (`state`)."""
+
     wheel: float = 50.0
     speed: float = 0.0
     state: str = "drive"             # "drive", "hold" (curve, line lost), "search", "stop", "reverse", "e-stop"
@@ -250,7 +258,10 @@ class Command:
 
 
 class Controller:
+    """The driver: what the camera sees (LaneResult) in, Wheel and Speed out, once per frame."""
+
     def __init__(self, cfg: ControllerConfig = None, memory=None, camera: CameraGeometry = None):
+        """`memory` = the learned map of the track (TrackMemory) or None."""
         self.cfg = cfg or ControllerConfig()
         self.memory = memory
         self.camera = camera or CameraGeometry()
@@ -261,6 +272,7 @@ class Controller:
         self.reset()
 
     def reset(self):
+        """Forget the drive until now (new race, or the car was put back on the track)."""
         self.lost_frames = 0
         self.lost_time = 0.0
         self.emergency_stop = False
@@ -437,6 +449,7 @@ class Controller:
         self._frame_age = float(frame_age_ms)
 
     def _reentry(self, cmd: Command) -> Command:
+        """Limit the wheel's step when the line is found again, so the car does not jerk."""
         cfg, last = self.cfg, self._out
         if cfg.reentry_max_step <= 0:
             return cmd
@@ -455,6 +468,7 @@ class Controller:
         return replace(cmd, wheel=last.wheel + step)
 
     def _hold_ramp(self, cmd: Command, dt: float) -> Command:
+        """Slow down little by little while the line is lost."""
         cfg = self.cfg
         if cfg.hold_slow <= 0 or cmd.state not in ("hold", "search"):
             self._hold_t = 0.0
@@ -568,6 +582,7 @@ class Controller:
         return replace(cmd, wheel=wheel, speed=min(cmd.speed, cap), track_side=side)
 
     def _step(self, lane: LaneResult, dt: float) -> Command:
+        """The older driver, without tiers: steer to the line, limit the speed, handle a lost line."""
         cfg = self.cfg
         self._trusted_time += dt
         self._commit_time += dt
@@ -775,6 +790,7 @@ class Controller:
         return min(cap, speed_percent(speed / self.floor.scale, bend, self.floor.link))
 
     def _map_ok(self) -> bool:
+        """May the learned map set the speed now? Only with a ready map and video that arrives in time."""
         cfg, mem = self.cfg, self.memory
         if not (cfg.map_speed and mem is not None and mem.ready):
             self._map_was_ok = False
@@ -823,6 +839,7 @@ class Controller:
         return cfg.max_speed - (cfg.max_speed - cfg.corner_speed) * sharp
 
     def _speed_limit(self, lane: LaneResult) -> float:
+        """The highest Speed % for the curve the car is in and for the one that is coming."""
         cfg = self.cfg
         # with a video delay the car is already further than the picture shows: brake earlier by that distance
         lag = cfg.brake_lag + self._speed / 100.0 * cfg.speed_scale * cfg.latency
@@ -849,9 +866,11 @@ class Controller:
 
     # ----------------------------------------------------------- racing line
     def _half_track(self, lane: LaneResult) -> float:
+        """Half of the lane's width, in the units of LaneResult.offset."""
         return self.cfg.half_track
 
     def _racing_target(self, lane: LaneResult, dt: float) -> float:
+        """Where to drive across the lane: 0 = on the middle line, + = right of it, by the driving mode."""
         cfg = self.cfg
         if cfg.mode == "center":
             goal = 0.0
@@ -887,6 +906,7 @@ class Controller:
 
     # --------------------------------------------------------------- weak guide
     def _note_weak(self, lane: LaneResult):
+        """Count the frames in a row with the same weak reading of the line."""
         cfg = self.cfg
         weak = lane.found and lane.source == "dashes" and lane.confidence >= cfg.weak_confidence
         if not weak:
@@ -917,6 +937,7 @@ class Controller:
 
     # --------------------------------------------------------------- lost
     def _lost(self, dt: float) -> Command:
+        """No line in this frame: keep the turn for a moment, then slow down and search, and in the end stop."""
         cfg = self.cfg
         self.lost_frames += 1
         self.lost_time += dt

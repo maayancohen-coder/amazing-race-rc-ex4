@@ -26,6 +26,7 @@ def add_driving_args(parser, top_speed: float = None, corner_speed: float = None
 
 
 def controller_config(args) -> ControllerConfig:
+    """The driver's settings: the vehicle's profile, changed by the command line."""
     # per-vehicle controller settings from config/profiles.json ("controller": {...}); options above win
     extra = dict(getattr(args, "controller", None) or {})
     return ControllerConfig(**{**extra, "mode": args.mode, "max_speed": args.top_speed,
@@ -34,6 +35,7 @@ def controller_config(args) -> ControllerConfig:
 
 
 def make_memory(args, default_name: str):
+    """The saved map of this track, an empty one to learn, or None with --no-memory."""
     if args.no_memory:
         return None
     name = args.map or default_name
@@ -46,6 +48,7 @@ def make_memory(args, default_name: str):
 
 
 def save_if_learned(memory):
+    """Save the map if the track was learned in this race."""
     if memory is not None and memory.learned_now:
         path = memory.save()
         print(f"Track learned ({memory.lap_length:.1f} m) - saved in {path}")

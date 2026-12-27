@@ -15,6 +15,8 @@ from sim import real_car
 
 @dataclass
 class CameraConfig:
+    """The lens, its place on the car, the video delay and the noise of the picture."""
+
     width: int = 640                 # output image width [px]
     height: int = 360                # output image height [px]
     horizontal_fov: float = 120.0    # horizontal field of view [deg]
@@ -40,6 +42,8 @@ class CameraConfig:
 
 @dataclass
 class CarConfig:
+    """The size of the car and how it answers to Wheel and Speed."""
+
     wheelbase: float = 0.06          # distance between axles [m]
     width: float = 0.04              # car body width [m]
     max_steer: float = 30.0          # steering angle at Wheel = 0% / 100% [deg]
@@ -55,6 +59,8 @@ class CarConfig:
 
 @dataclass
 class RenderConfig:
+    """How the track is painted: resolution and sizes of the lines."""
+
     pixels_per_meter: int = 800      # resolution of the top-down track texture
     line_width: float = 0.008        # width of painted lines [m]
     dash_length: float = 0.02        # length of one dash in the middle line [m]
@@ -72,6 +78,8 @@ class LinkConfig:
 
 @dataclass
 class SimConfig:
+    """All settings of one simulator run."""
+
     camera: CameraConfig = field(default_factory=CameraConfig)
     car: CarConfig = field(default_factory=CarConfig)
     render: RenderConfig = field(default_factory=RenderConfig)

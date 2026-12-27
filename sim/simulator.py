@@ -48,8 +48,11 @@ class SimState:
 
 
 class Simulator:
+    """The world of one race: track, car, camera, video delay, laps and violations."""
+
     def __init__(self, track: str = "oval", style: str = "white", obstacles: bool = False,
                  config: SimConfig = None):
+        """Load the track and paint it in the chosen style."""
         self.cfg = config or SimConfig()
         self.track = Track.load(track)
         if not obstacles:
@@ -70,6 +73,7 @@ class Simulator:
 
     # ------------------------------------------------------------------ control
     def reset(self):
+        """Put the car back on the start line and return the first picture."""
         x, y, heading = self.track.start_pose()
         self.car = Car(self.cfg.car, x, y, heading, rng=self._rng)
         self.state = SimState(x=x, y=y, heading=heading)
@@ -112,6 +116,7 @@ class Simulator:
         return a[1] + k * (b[1] - a[1]), a[2] + k * (b[2] - a[2]), a[3] + k * turn, b[4]
 
     def _real_picture(self):
+        """The picture of the real car's camera: taken `delay` seconds ago, with the room, blur and noise."""
         x, y, heading, yaw_rate = self._pose_at(self.state.time - self.cfg.camera.delay)
         room = self.room or Room(self.track.mat)
         frame = self.camera.render_real(self._textures, self.origin, room, x, y, heading, yaw_rate, self.floor_color)
@@ -145,6 +150,7 @@ class Simulator:
         return on_step
 
     def step(self, wheel: float, speed: float, dt: float = 1 / 30):
+        """Drive `dt` seconds with this Wheel and Speed; returns the new picture and the state."""
         wheel, speed = Car.clamp_commands(wheel, speed, self.cfg.car.max_reverse)
         st = self.state
         self.last_dt = dt
@@ -217,6 +223,7 @@ class Simulator:
         st.rescues += 1
 
     def _update_laps(self, index: int):
+        """Count a lap when the start line is crossed after the car passed half of the track."""
         n = len(self.track.centerline)
         if n * 0.4 < index < n * 0.6:
             self._passed_half = True
@@ -236,6 +243,7 @@ class Simulator:
                 for ob in self.track.obstacles]
 
     def render(self, noise: bool = True):
+        """The camera picture at the car's position now."""
         st = self.state
         frame = self.camera.render(self.texture, self.origin, self.floor_color,
                                    st.x, st.y, st.heading, noise_std=0.0)

@@ -36,6 +36,7 @@ def blur(source: Path, target: Path) -> bool:
 
 
 def make_small_copies(results: Path = RESULTS) -> list:
+    """Make the blurred 360p copies that are missing; returns the new files."""
     made = []
     for race in sorted(p for p in results.iterdir() if (p / "telemetry.csv").exists() and not p.name.startswith("_")):
         for kind in ("original", "overlay"):

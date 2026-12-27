@@ -16,6 +16,7 @@ BINS = 2880                      # directions around the car (0.125 degrees each
 
 
 def _wood(rng, w=512, h=128):
+    """A wooden board as a texture, with grain."""
     grain = cv2.GaussianBlur(rng.normal(0, 1, (h, w)).astype(np.float32), (0, 0), sigmaX=40, sigmaY=1.2)
     grain = grain / (np.abs(grain).max() + 1e-6)
     img = np.array([112, 132, 145], np.float32) + grain[..., None] * 16
@@ -36,6 +37,7 @@ def _wall(rng, things=(), w=512, h=128):
 
 
 def _plain(color, w=16, h=16):
+    """A texture of one color."""
     img = np.empty((h, w, 3), np.uint8)
     img[:] = color
     return img
@@ -45,6 +47,7 @@ class Room:
     """panels: (x0, y0, x1, y1, bottom, top, texture), meters, in the track's coordinates."""
 
     def __init__(self, mat, seed: int = 7):
+        """Build the walls and boxes around the mat (x0, y0, x1, y1) [m]."""
         rng = np.random.default_rng(seed)
         x0, y0, x1, y1 = mat
         wood = _wood(rng)

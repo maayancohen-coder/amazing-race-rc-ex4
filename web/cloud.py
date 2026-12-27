@@ -27,6 +27,8 @@ MAX_ROWS = 600                   # telemetry rows kept in the cloud (one Firesto
 
 
 class CloudSync:
+    """Optional copy of the races to Firebase. Everything works without it."""
+
     def __init__(self, credentials: str = None, collection: str = "races", client=None):
         """client: a Firestore client (the tests pass a fake one)."""
         self.collection = collection
@@ -52,9 +54,11 @@ class CloudSync:
 
     @property
     def enabled(self) -> bool:
+        """Is the cloud copy ready to use?"""
         return self._db is not None
 
     def document(self, race_id: str, root: Path = None) -> dict:
+        """One race as one Firestore document, with fewer telemetry rows."""
         path = race_dir(race_id, root)
         with open(path / "telemetry.csv", encoding="utf-8") as f:
             rows = sum(1 for _ in f) - 1
@@ -66,6 +70,7 @@ class CloudSync:
                 "uploaded_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
 
     def upload(self, race_id: str, root: Path = None) -> dict:
+        """Copy one race to the cloud."""
         if not self.enabled:
             raise RuntimeError(self.error or "cloud copy is off")
         doc = self.document(race_id, root)

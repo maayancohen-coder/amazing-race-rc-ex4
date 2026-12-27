@@ -16,6 +16,8 @@ from sim.config import CarConfig
 
 @dataclass
 class CarState:
+    """Where the car is and how fast it moves."""
+
     x: float
     y: float
     heading: float
@@ -25,7 +27,11 @@ class CarState:
 
 
 class Car:
+    """The simulated car: Wheel % and Speed % in, a new position out. Ideal, or with the measured motion of the real
+    car."""
+
     def __init__(self, cfg: CarConfig, x: float, y: float, heading: float, rng=None):
+        """Put the car at (x, y) [m], pointing to `heading` [rad]. `rng` makes the small differences between runs."""
         self.cfg = cfg
         self.state = CarState(x, y, heading)
         self.real = None
@@ -35,6 +41,7 @@ class Car:
 
     @staticmethod
     def clamp_commands(wheel: float, speed: float, max_reverse: float = CarConfig.max_reverse):
+        """Keep Wheel in 0..100 % and Speed in -max_reverse..100 %."""
         return min(max(wheel, 0.0), 100.0), min(max(speed, -max_reverse), 100.0)
 
     def step(self, wheel: float, speed: float, dt: float, on_step=None) -> CarState:

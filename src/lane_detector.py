@@ -30,6 +30,8 @@ from src.ground import floor_map
 
 @dataclass
 class DetectorConfig:
+    """Every setting of the lane detection. The real car's values are in config/profiles.json ("real" -> "detector")."""
+
     work_width: int = 424            # frames are resized to this width for processing
     roi_top: float = 0.52            # top of the region of interest, as a fraction of image height
     line_kernel: int = 21            # top-hat kernel size [px at work width]; wider than a line, narrower than the floor
@@ -118,6 +120,8 @@ class DetectorConfig:
 
 @dataclass
 class LaneResult:
+    """What was seen in one frame: the middle line, both solid lines, where to steer, and how sure it is."""
+
     track_type: str = "unknown"      # "white" or "black"
     found: bool = False              # a middle line estimate exists
     confidence: float = 0.0          # 0..1
@@ -148,7 +152,10 @@ class LaneResult:
 
 
 class LaneDetector:
+    """Finds the dashed middle line and the solid lines in one frame."""
+
     def __init__(self, cfg: DetectorConfig = None):
+        """Start with nothing learned."""
         self.cfg = cfg or DetectorConfig()
         self.reset()
 
@@ -171,6 +178,7 @@ class LaneDetector:
 
     # ------------------------------------------------------------------ public
     def detect(self, frame: np.ndarray) -> LaneResult:
+        """One frame in, one LaneResult out: road color -> thin lines -> dashes or solid lines -> middle line."""
         cfg = self.cfg
         h0, w0 = frame.shape[:2]
         scale = cfg.work_width / w0
@@ -489,6 +497,8 @@ class LaneDetector:
 
     @staticmethod
     def _confidence(n_dashes, has_left, has_right, source, uniformity) -> float:
+        """How much to trust the reading (0..1): more dashes and visible solid lines raise it, a mixed surface lowers
+        it."""
         if source == "dashes":
             base = {0: 0.0, 1: 0.2, 2: 0.45}.get(n_dashes, 0.65)
         else:
@@ -499,6 +509,7 @@ class LaneDetector:
         return float(min(1.0, conf))
 
     def _line_mask(self, distance: np.ndarray) -> np.ndarray:
+        """Black / white picture of the thin things that differ from the road's color."""
         k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (self.cfg.line_kernel, self.cfg.line_kernel))
         lines = cv2.morphologyEx(distance, cv2.MORPH_TOPHAT, k)   # thin features that differ from the road
         _, mask = cv2.threshold(lines, self.cfg.min_contrast, 255, cv2.THRESH_BINARY)
@@ -1105,6 +1116,7 @@ class LaneDetector:
 
     @staticmethod
     def _fit_middle(chain, left, right, use_boundaries=True):
+        """The curve through the dashes; with fewer than 3 dashes the solid lines may help."""
         if len(chain) >= 3:
             ys = np.array([c[1] for c in chain])
             xs = np.array([c[0] for c in chain])

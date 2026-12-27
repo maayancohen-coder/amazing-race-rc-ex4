@@ -32,6 +32,8 @@ FULL_SCORE = {1: 0.2, 2: 0.45}              # LaneDetector's confidence for 1 / 
 
 @dataclass
 class TierConfig:
+    """The settings of the tiers. Where the numbers come from: see the top of the file."""
+
     vote_frames: int = 4
     vote_age: float = 0.4            # older votes do not count (the video can stall) [s]
     vote_min: float = 0.25           # |vote| needed to choose a side
@@ -59,10 +61,12 @@ class Tiers:
     """The state of the vote and of the wall ahead. Controller._tier_step turns it into a command."""
 
     def __init__(self, cfg: TierConfig = None):
+        """Start without votes."""
         self.cfg = cfg or TierConfig()
         self.reset()
 
     def reset(self):
+        """Forget the votes and the chosen side."""
         self.votes = deque(maxlen=self.cfg.vote_frames)     # (clock, side, weight)
         self.clock = 0.0
         self.side = 0.0              # the chosen side: -1 left, 0 straight, +1 right
@@ -77,6 +81,7 @@ class Tiers:
         self._dash_age = 1e9         # seconds since dashes last showed a curve side
 
     def classify(self, lane) -> int:
+        """The tier of this frame: 1 = three dashes or more ... 6 = nothing (table at the top of the file)."""
         n = len(lane.dashes) if lane.found and lane.source == "dashes" else 0
         # the detector multiplies the score by 0.3 when the surface is not one color (a wall, a shoe): not a reading
         if n and lane.confidence >= 0.6 * FULL_SCORE.get(n, 0.65):

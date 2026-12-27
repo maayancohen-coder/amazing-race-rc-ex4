@@ -18,7 +18,10 @@ FARTHEST = 0.45                               # farther points move less than a 
 
 
 class SpeedMeter:
+    """How fast the car drives [m/s], from the floor's motion between two pictures. The car has no speed sensor."""
+
     def __init__(self):
+        """Compute once where every pixel lies on the floor."""
         right, ahead = floor_map(WIDTH, HEIGHT)
         car = to_car(np.column_stack([right.ravel(), ahead.ravel()])).reshape(HEIGHT, WIDTH, 2)
         far = np.hypot(right, ahead)
@@ -29,6 +32,7 @@ class SpeedMeter:
         self.reset()
 
     def reset(self):
+        """Forget the last picture."""
         self._prev = None
 
     def update(self, image, dt: float):
@@ -55,6 +59,7 @@ class SpeedMeter:
         return None if motion is None else (motion[0] / dt, motion[1] / dt)
 
     def _to_floor(self, pixels):
+        """Pixels -> places on the floor [m], from the car."""
         x, y = pixels[:, 0].reshape(-1, 1) - 0.5, pixels[:, 1].reshape(-1, 1) - 0.5
         return cv2.remap(self._floor, x.astype(np.float32), y.astype(np.float32), cv2.INTER_LINEAR,
                          borderMode=cv2.BORDER_CONSTANT, borderValue=(np.nan, np.nan, 0, 0)).reshape(-1, 2)

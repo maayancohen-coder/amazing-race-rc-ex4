@@ -80,6 +80,7 @@ def measure(folder):
 
 
 def main():
+    """Print the lap times of the given run folders."""
     parser = argparse.ArgumentParser(description="Lap time of a recorded real drive, from its video")
     parser.add_argument("folders", nargs="+", help="results/real_* folders")
     for folder in parser.parse_args().folders:

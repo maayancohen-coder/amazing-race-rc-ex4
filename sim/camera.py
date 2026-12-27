@@ -70,7 +70,10 @@ def make_room_panorama(width: int = 2048, height: int = 512, seed: int = 7) -> n
 
 
 class FisheyeCamera:
+    """The camera on the car: turns the flat picture of the track into what the lens sees from the car's position."""
+
     def __init__(self, cfg: CameraConfig):
+        """Compute once, for every pixel, the direction it looks in (equidistant fisheye)."""
         self.cfg = cfg
         w, h = cfg.width, cfg.height
         f = cfg.focal * w / 640 if cfg.focal else (w / 2) / math.radians(cfg.horizontal_fov / 2)

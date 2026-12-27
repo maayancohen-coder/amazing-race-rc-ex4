@@ -65,6 +65,7 @@ def find_videos(names=None):
 
 
 def video_name(path):
+    """A short name for the table: the run's folder, or the file name."""
     return path.parent.name if path.name == "original.mp4" else path.stem
 
 
@@ -160,6 +161,7 @@ def total(rows):
 
 
 def main():
+    """Measure the detector on the real videos and save the table in results/."""
     parser = argparse.ArgumentParser(description="Benchmark the lane detector on real FPV videos")
     parser.add_argument("videos", nargs="*", help="video files or run folders (default: all the real videos)")
     parser.add_argument("--set", action="append", metavar="NAME=VALUE",
@@ -195,6 +197,7 @@ def main():
 
 
 def _line(r):
+    """One result as a line of text."""
     return (f"{r['video']:22s} {r['frames']:5d} frames  usable {r['usable_percent']:5.1f} %  "
             f"dashes {r['dashes_percent']:5.1f} %  longest gap {r['longest_gap_s']:5.2f} s  "
             f"jumps {r['jumps_per_min']:5.1f}/min  {r['process_ms']:4.1f} ms")

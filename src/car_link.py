@@ -43,6 +43,8 @@ CHECKSUM_INPUT = (9, 10, 11)       # checksum = XOR of these bytes
 
 @dataclass
 class CarLinkConfig:
+    """The car's addresses, the steering and throttle bytes, and the safety limits."""
+
     ip: str = "172.16.11.1"
     control_port: int = 23458
     rtsp_url: str = "rtsp://172.16.11.1/live/ch00_1"
@@ -99,6 +101,7 @@ def to_bytes(wheel: float, speed: float, cfg: CarLinkConfig):
 
 
 def build_packet(steering: int, throttle: int) -> bytes:
+    """The 16-byte command packet of the car: template + steering + throttle + checksum (XOR)."""
     packet = bytearray(PACKET_TEMPLATE)
     packet[STEERING_BYTE] = steering
     packet[THROTTLE_BYTE] = throttle
@@ -123,6 +126,7 @@ class VideoStream:
     """
 
     def __init__(self, url, transport: str = "udp", decoder_threads: int = 1):
+        """Open the video and start the thread that reads it."""
         self.url = url
         self.fps = 0.0                # frames per second actually received
         self.gap_ms = 0.0             # longest gap between two frames in the last second (a stall = delay)
@@ -151,6 +155,7 @@ class VideoStream:
         threading.Thread(target=self._loop, daemon=True).start()
 
     def _loop(self):
+        """Read every frame at once and keep only the newest, so no delay can build up."""
         window_start, count, longest, prev = time.monotonic(), 0, 0.0, None
         while self._running:
             ok, frame = self._cap.read()
@@ -184,6 +189,7 @@ class VideoStream:
             return self._frame, self._time, self._id   # the reader thread replaces, never changes, a frame
 
     def close(self):
+        """Stop the thread and close the video."""
         self._running = False
         time.sleep(0.05)
         self._cap.release()
@@ -198,6 +204,7 @@ class CarLink:
     """
 
     def __init__(self, cfg: CarLinkConfig = None, video: bool = True):
+        """Open the command socket and, with `video`, the camera. The car gets "stop" until drive() is called."""
         self.cfg = cfg or CarLinkConfig()
         self._sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self._lock = threading.Lock()
@@ -223,14 +230,17 @@ class CarLink:
 
     @property
     def video_fps(self):
+        """Frames per second that arrive from the camera."""
         return self.video.fps if self.video else 0.0
 
     @property
     def video_gap_ms(self):
+        """The longest gap between two frames in the last second [ms]."""
         return self.video.gap_ms if self.video else 0.0
 
     @property
     def frames_skipped(self):
+        """Frames that were replaced by a newer one before they were used."""
         return self.video.skipped if self.video else 0
 
     # --------------------------------------------------------------- commands
@@ -248,6 +258,7 @@ class CarLink:
                 self._send(wheel, speed)
 
     def _send_loop(self):
+        """Repeat the last command `send_hz` times a second; send "stop" when the program went silent."""
         period = 1.0 / self.cfg.send_hz
         while self._running:
             with self._lock:
@@ -276,6 +287,7 @@ class CarLink:
             time.sleep(0.05)
 
     def close(self):
+        """Stop the car, then close the video and the socket."""
         self.stop()
         self._running = False
         time.sleep(0.1)

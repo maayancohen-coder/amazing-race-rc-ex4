@@ -53,8 +53,11 @@ class Snapshot:
 
 
 class Race:
+    """One race, the same for the simulator and the real car: read, detect, decide, drive, draw, record."""
+
     def __init__(self, vehicle, controller_cfg, memory=None, max_speed: float = 100.0, record: bool = False,
                  results_dir: str = "results", results_prefix: str = None, hud: str = "aviation", detector_cfg=None):
+        """`vehicle` is a SimVehicle or a RealCarVehicle; `memory` the learned map or None."""
         self.vehicle = vehicle
         self.mode = vehicle.mode
         self.memory = memory
@@ -105,16 +108,19 @@ class Race:
         cfg.max_speed = top
 
     def reset(self):
+        """Back to the start of the race."""
         self.vehicle.reset()
         self.controller.reset()
         self._prev_time = None
 
     @property
     def finished(self):
+        """Is the race over (laps or time)?"""
         return self.vehicle.finished() or bool(self.time_limit and self.driven_s >= self.time_limit)
 
     # ------------------------------------------------------------------ one frame
     def step(self) -> Snapshot:
+        """One frame of the race; returns a Snapshot with the picture and the telemetry."""
         frame = self.vehicle.read()
         if frame is None:            # no video: stop and let the caller decide
             if self.vehicle.starts_armed:
@@ -203,6 +209,7 @@ class Race:
         return self.vehicle.decorate(overlay)
 
     def _info_lines(self, t):
+        """The lines of text under the picture."""
         status = ("DRIVING" if self.armed else "PAUSED - press ENTER to drive") + f"   [{self.mode.upper()}]"
         return [status, *self.vehicle.status_lines(),
                 f"top {t['top_speed']:.0f}%  corner {t['corner_speed']:.0f}%   processing {t['process_ms']:4.1f} ms"
@@ -211,6 +218,7 @@ class Race:
 
     # ------------------------------------------------------------------ recording
     def _record(self, frame, snapshot):
+        """Give this frame to the recorder; the first frame creates the race's folder."""
         if self.recorder is None:
             h, w = frame.image.shape[:2]
             self.started_at = datetime.now()

@@ -30,6 +30,8 @@ OFF_TRACK_MARGIN = 0.10      # beyond the boundary by this much = completely off
 
 @dataclass
 class Violation:
+    """One violation of the race: when, what and its details."""
+
     time: float
     frame: int
     kind: str
@@ -37,16 +39,21 @@ class Violation:
 
     @property
     def label(self) -> str:
+        """Its name on the screen."""
         return LABELS[self.kind]
 
 
 class ViolationMonitor:
+    """Finds lane departures, off track, collisions and wrong way, and counts each once when it starts."""
+
     def __init__(self):
+        """A new race: nothing happened yet."""
         self.log = []                 # every violation of the race, in order
         self.active = set()           # violations happening right now
         self._wrong_way_time = 0.0
 
     def counts(self) -> dict:
+        """How many violations of each kind there were."""
         totals = {kind: 0 for kind in LABELS}
         for v in self.log:
             totals[v.kind] += 1
@@ -89,6 +96,7 @@ class ViolationMonitor:
         return [v for v in self.log if time_s - v.time <= ALERT_SECONDS]
 
     def summary(self) -> str:
+        """One line for the end of the race."""
         counts = self.counts()
         total = sum(counts.values())
         if total == 0:
