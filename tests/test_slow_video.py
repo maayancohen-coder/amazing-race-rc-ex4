@@ -21,7 +21,7 @@ def test_real_profile_turns_it_on_and_keeps_28_26():
     cfg = profile_config()
     assert cfg.slow_frame_gap == 0.12
     assert cfg.slow_frame_recover == 5
-    assert cfg.max_speed == 40 and cfg.corner_speed == 30      # exp/stay-on-track-fast: 32 %
+    assert cfg.max_speed == 46 and cfg.corner_speed == 32      # exp/stay-on-track-fast: 32 %
 
 
 def test_gap_caps_speed_until_frames_are_normal_again():

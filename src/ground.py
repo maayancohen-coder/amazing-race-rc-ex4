@@ -18,6 +18,7 @@ from src.car_link import CarLinkConfig, to_bytes
 
 SCALE_MIN, SCALE_MAX = 0.5, 3.5               # real speed / speed of the motor curve: never believed outside this
 SCALE_TAU = 0.5                               # how fast that ratio is learned [s]
+BATTERY_TAU = 2.5                             # the same ratio, slow and steady: the battery, not a seam or a bad picture
 MAX_FLOOR = 0.80                              # farther points are too uncertain [m]
 
 
@@ -61,6 +62,11 @@ def speed_percent(speed: float, curve: float, link: CarLinkConfig) -> float:
     return float(np.clip((throttle - low) / (high - low) * 100.0, 0.0, 100.0))
 
 
+def percent_speed(percent: float, curve: float, link: CarLinkConfig) -> float:
+    """The speed [m/s] of the motor curve at this Speed % on this curve [1/m]: the opposite of speed_percent."""
+    return max(0.0, steady_speed(to_bytes(50.0, percent, link)[1] - link.throttle_stop, abs(curve)))
+
+
 def meters_ahead(point, frame_w: int, frame_h: int):
     """How far from the camera a picture point lies on the floor [m], or None (above the horizon / too far)."""
     if point is None or not frame_w or not frame_h:
@@ -82,6 +88,7 @@ class FloorSteering:
         self.link = link or CarLinkConfig()
         self.scale = 1.0                      # real speed / speed of the motor curve, learned while driving (kept in reset():
                                               # it is the same battery)
+        self.battery = 1.0                    # the same, slow (BATTERY_TAU): how strong the battery is today
         wheels = np.linspace(0, 100, 201)
         self._wheels = wheels
         self._curves = np.array([curvature(to_bytes(w, 20, self.link)[0]) for w in wheels])
@@ -124,6 +131,8 @@ class FloorSteering:
             return
         ratio = min(max(speed / model, SCALE_MIN), SCALE_MAX)
         self.scale += (ratio - self.scale) * (1 - math.exp(-min(dt, 0.2) / SCALE_TAU))
+        if 0.02 <= dt <= 0.1:                                         # frames that came in a burst say nothing about speed
+            self.battery += (min(ratio, 2.0) - self.battery) * (1 - math.exp(-dt / BATTERY_TAU))
 
     def curve_of(self, wheel: float) -> float:
         """The curvature [1/m] this Wheel % drives, + = right."""

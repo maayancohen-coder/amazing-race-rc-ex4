@@ -26,7 +26,7 @@ def ctl(**kw):
 def test_real_profile_settings():
     cfg = profile_config()
     assert cfg.reentry_max_step == 20 and cfg.hold_slow == 0 and cfg.map_extra == 8   # hold_slow: worse in replay
-    assert cfg.max_speed == 40 and cfg.floor_top == 0.45 and cfg.turn_speedup == 0.5 and cfg.full_lock_look == 0.6
+    assert cfg.max_speed == 46 and cfg.floor_top == 0.5 and cfg.turn_speedup == 0.5 and cfg.full_lock_look == 0.6
     assert cfg.map_min_fps == 15 and cfg.map_max_delay_ms == 270 and cfg.map_min_match == 0.8
 
 

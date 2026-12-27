@@ -141,6 +141,11 @@ class ControllerConfig:
     # stream, not the computer). Not faster than the corner speed until slow_frame_recover normal frames in a row.
     # 0 = off; on in the real profile
     slow_frame_gap: float = 0.0
+    # BATTERY (run 2026-12-27 17:33 / 17:35): Top and Corner are throttle, not speed. The same 30 % drove 0.15 m/s with
+    # a full battery and stood still in the curves with an empty one; a lap took 13 s or 40 s. With battery_max > 0
+    # Top and Corner mean the speed they give with a normal battery (motor curve), the throttle is raised or lowered
+    # by the speed measured in the picture, up to battery_max [%]. 0 = off; on in the real profile
+    battery_max: float = 0.0
     slow_frame_recover: int = 3
     # STALL GUARD (#65): the car is told to move, the wheel is turned hard, but the camera shows it standing
     # still (median measured speed under stall_speed [m/s] for stall_seconds) -> add throttle, stall_ramp %/s,
@@ -487,11 +492,13 @@ class Controller:
     def _corner_cap(self, cmd: Command, wheel: float = None) -> float:
         """The corner speed, but never so little that the car stands still at this wheel angle."""
         cfg = self.cfg
-        if cfg.corner_min_mps <= 0 or self.floor is None:
+        if self.floor is None or (cfg.corner_min_mps <= 0 and cfg.battery_max <= 0):
             return cfg.corner_speed
         from src.ground import speed_percent
         curve = self.floor.curve_of(cmd.wheel if wheel is None else wheel)
-        return max(cfg.corner_speed, min(cfg.max_speed, speed_percent(cfg.corner_min_mps, curve, self.floor.link)))
+        top = self._battery_percent(cfg.max_speed, curve)
+        slowest = speed_percent(cfg.corner_min_mps, curve, self.floor.link) if cfg.corner_min_mps > 0 else 0.0
+        return max(self._battery_percent(cfg.corner_speed, curve), min(top, slowest))
 
     def _hold_lock(self, cmd: Command) -> Command:
         """Turn entry lock (#67) also when the line is held, remembered or only the solids are seen: inside a confirmed
@@ -772,7 +779,19 @@ class Controller:
         speed = top + (cfg.floor_corner - top) * share
         if self.map_active:
             speed = min(speed, self._map_plan(top))
-        return min(cap, speed_percent(speed / self.floor.scale, bend, self.floor.link))
+        return min(self._battery_percent(cap, bend), speed_percent(speed / self.floor.scale, bend, self.floor.link))
+
+    def _battery_percent(self, percent: float, curve: float) -> float:
+        """The throttle [%] that gives the speed `percent` gives with a normal battery."""
+        cfg = self.cfg
+        if cfg.battery_max <= 0 or self.floor is None:
+            return percent
+        from src.ground import percent_speed, speed_percent
+        speed = percent_speed(percent, curve, self.floor.link)
+        if speed <= 0:
+            return percent
+        wanted = speed_percent(speed / self.floor.battery, curve, self.floor.link)
+        return min(wanted, max(percent, cfg.battery_max))
 
     def _map_ok(self) -> bool:
         cfg, mem = self.cfg, self.memory
