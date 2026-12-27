@@ -11,6 +11,13 @@ class FakeMap:
 
     def __init__(self, bends, ready=True):
         self.bends, self.ready, self.learned_now = np.asarray(bends, float), ready, False
+        self.match, self.hazard = 1.0, False
+
+    def hazard_ahead(self, distance):
+        return self.hazard
+
+    def mark_hazard(self):
+        self.hazard = True
 
     def update(self, *a):
         pass
@@ -32,7 +39,7 @@ def curve_at(meters, n=120):
 
 
 def ctl(memory, **kw):
-    cfg = dict(floor_reach=0.14, max_speed=28, corner_speed=26, map_speed=True)
+    cfg = dict(floor_reach=0.14, max_speed=28, corner_speed=26, map_speed=True, map_min_fps=0.0)
     cfg.update(kw)
     return Controller(ControllerConfig(**cfg), memory=memory)
 
@@ -44,7 +51,7 @@ def floor_speed(c, bend=0.0):
 
 def test_real_profile_turns_it_on_and_keeps_28_26():
     cfg = profile_config()
-    assert cfg.map_speed is True and cfg.max_speed == 28 and cfg.corner_speed == 26
+    assert cfg.map_speed is True and cfg.max_speed == 32 and cfg.corner_speed == 26
 
 
 def test_faster_on_a_straight_the_map_knows_up_to_top_plus_extra():
@@ -52,7 +59,7 @@ def test_faster_on_a_straight_the_map_knows_up_to_top_plus_extra():
     c = ctl(FakeMap(straight()))
     fast = floor_speed(c)
     assert c.map_active and fast > without
-    assert fast <= 28 + 12 + 1e-6
+    assert fast <= 28 + 6 + 1e-6                        # 34 % first
 
 
 def test_slower_before_a_curve_the_map_knows():
@@ -74,7 +81,32 @@ def test_not_for_a_while_after_a_long_loss():
     lost = LaneResult(found=False, confidence=0.0)
     for _ in range(15):                                  # 0.75 s without the line
         c.step(lost, 0.05)
+    assert c.memory.hazard                               # the place is remembered as a hazard ...
+    c.memory.hazard = False                              # (... and passed)
     c._clock += 1.0
     assert floor_speed(c) == floor_speed(ctl(None))      # 1 s later: still the first-lap speed
     c._clock += 1.5
     assert floor_speed(c) > floor_speed(ctl(None))       # 2.5 s later: the map again
+
+
+def test_gates_fall_back_to_the_first_lap_speed_and_are_counted():
+    base = floor_speed(ctl(None))
+    for gate in ("fps", "age", "delay", "match", "hazard"):
+        m = FakeMap(straight())
+        c = ctl(m, map_min_fps=20.0)
+        c._fps = 25.0
+        assert floor_speed(c) > base and c.map_active
+        if gate == "fps":
+            c._fps = 14.0
+        elif gate == "age":
+            c.note_timing(200, 50)
+        elif gate == "delay":
+            for _ in range(20):
+                c.note_timing(300, 20)
+        elif gate == "match":
+            m.match = 0.6
+        else:
+            m.hazard = True
+        c.map_active = False
+        assert floor_speed(c) == base and not c.map_active, gate
+        assert c.map_fallbacks == 1, gate

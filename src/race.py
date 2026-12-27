@@ -30,7 +30,7 @@ TELEMETRY = ["mode", "armed", "wheel", "speed", "state", "track_type", "source",
              "steer_byte", "throttle_byte",
              # simulator ground truth
              "true_offset_cm", "lap", "lap_time", "best_lap", "departures", "collisions", "violation",
-             "active_violations", "measured_speed", "speed_scale", "map_active", "map_position_m"]
+             "active_violations", "measured_speed", "speed_scale", "map_active", "map_fallbacks", "map_position_m"]
 
 
 def load_profile(mode: str) -> dict:
@@ -140,6 +140,8 @@ class Race:
         process_ms = (time.perf_counter() - start) * 1000
         age_ms = (time.monotonic() - frame.received) * 1000 if frame.received is not None else process_ms
         timing = self.vehicle.timing(age_ms)
+        if "delay_ms" in timing:
+            self.controller.note_timing(timing["delay_ms"], timing.get("frame_age_ms", age_ms))   # map speed gates
         self.controller.cfg.latency = self.vehicle.compensation_s
         if self.armed:
             save_if_learned(self.memory)
@@ -161,6 +163,7 @@ class Race:
                      "measured_speed": measured[0] if measured else "",
                      "speed_scale": self.controller.floor.scale if self.controller.floor else 1.0,
                      "map_active": int(self.controller.map_active),
+                     "map_fallbacks": self.controller.map_fallbacks,
                      "map_position_m": (round(self.memory.position * self.memory.cfg.spacing, 2)
                                         if self.memory is not None and self.memory.ready else ""),
                      "race_time": frame.time, "frame": frame.index,

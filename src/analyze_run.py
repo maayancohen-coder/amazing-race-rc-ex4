@@ -120,6 +120,32 @@ def summarize(rows, events):
         summary["mean_frame_age_ms"] = round(sum(_f(r, "frame_age_ms") for r in rows) / n, 1)
     times_gap = [b - a for a, b in zip(times, times[1:])]
     summary["pauses_s"] = round(sum(g for g in times_gap if g > 1.0), 1)   # telemetry gaps (paused / not armed)
+    # exp/stay-on-track-fast: the numbers the A/B check needs
+    summary["boundaries_only_frames"] = sum(1 for r in rows if r.get("source") == "boundaries"
+                                            and int(_f(r, "n_dashes", 0)) == 0)
+    jumps = sum(1 for a, b in zip(rows, rows[1:]) if abs(_f(b, "wheel", 50) - _f(a, "wheel", 50)) > 50)
+    minutes = (times[-1] - times[0]) / 60.0
+    summary["wheel_jumps_gt50_per_min"] = round(jumps / minutes, 1) if minutes > 0 else 0.0
+    if "delay_ms" in rows[0]:
+        delays = sorted(_f(r, "delay_ms") for r in rows)
+        summary["delay_p95_ms"] = round(delays[int(0.95 * (len(delays) - 1))], 1)
+    if rows[0].get("map_active") not in (None, ""):
+        summary["map_active_percent"] = round(100 * sum(1 for r in rows if _f(r, "map_active") > 0) / n, 1)
+        summary["map_fallbacks"] = int(_f(rows[-1], "map_fallbacks", 0))
+        laps, start, prev = [], None, None        # a lap ends where the map position wraps from its end to 0
+        for r in rows:
+            pos = r.get("map_position_m")
+            if pos in (None, ""):
+                prev = None
+                continue
+            pos = float(pos)
+            if prev is not None and pos < prev - 1.0:
+                if start is not None:
+                    laps.append(round(_f(r, "time") - start, 2))
+                start = _f(r, "time")
+            prev = pos
+        if laps:
+            summary["lap_times_s"] = laps
     if rows[0].get("lap") not in (None, ""):          # simulator only (the real car has no lap counter yet)
         summary["laps"] = int(_f(rows[-1], "lap"))
     if rows[0].get("mode"):

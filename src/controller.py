@@ -163,8 +163,29 @@ class ControllerConfig:
     # exits and two pauses in the profile, no lap closed in 104 s; with this the clean part closes a 7.8 m lap at
     # 81.8 s. 0 = off; on in the real profile
     learn_lost: float = 0.0
+    # map speed safety gates (exp/stay-on-track-fast): no map speed unless the video is good - fps >= map_min_fps,
+    # frame age <= map_max_age_ms, delay p95 (last 100 frames) <= map_max_delay_ms - and the map matches what the
+    # car drives (correlation >= map_min_match); never near a hazard (a place where the line was lost > 0.3 s)
+    map_min_fps: float = 20.0
+    map_max_age_ms: float = 35.0
+    map_max_delay_ms: float = 240.0
+    map_min_match: float = 0.8
+    hazard_lost: float = 0.3
+    # RE-ENTRY: for reentry_frames frames after the state changes between drive / hold / search the wheel moves at
+    # most reentry_max_step per frame (run 12:29, 15.38 s: hold 49 -> search 19 in one frame). 0 = off
+    reentry_max_step: float = 0.0
+    reentry_frames: int = 3
+    # HOLD / SEARCH ramp-down: hold_slow [%/s] down to hold_min_speed [%] (the stall guard still adds throttle when
+    # the car stands). 0 = off
+    hold_slow: float = 0.0
+    hold_min_speed: float = 23.0
+    # TURN SPEED-UP (user, run 2026-12-27 13:05): once the wheel has been turned into the curve (|steer| >= 0.5,
+    # same side) for turn_speedup_after [s], the curve slows the car only (1 - turn_speedup) as much: the braking
+    # belongs before the curve, inside it the car may drive on. 0 = off
+    turn_speedup: float = 0.0
+    turn_speedup_after: float = 0.3
     map_top: float = 0.24
-    map_extra: float = 12.0
+    map_extra: float = 6.0           # 28 + 6 = 34 % first; step up once verified on the mat
     map_ahead: float = 1.2
     map_brake: float = 0.3
     map_quiet: float = 2.0
@@ -247,6 +268,15 @@ class Controller:
         self._lost_for = 0.0         # ... how long the line is lost now
         self._long_loss_at = -1e9    # ... when it was last lost for more than 0.5 s
         self.map_active = False      # ... the map raised or planned the speed in this step (telemetry)
+        self.map_fallbacks = 0       # ... how often the map was active and a gate turned it off (telemetry)
+        self._map_was_ok = False
+        self._fps = 0.0              # frames per second (smoothed)
+        self._frame_age = 0.0        # [ms] from the race loop (note_timing)
+        self._delays = []            # [ms] the last 100 delays
+        self._reentry_left = 0
+        self._hold_t = 0.0
+        self._hazard_marked = False
+        self._turn_t, self._turn_side = 0.0, 0.0   # turn speed-up: how long the wheel is turned into the curve
         if self.floor is not None:
             self.floor.reset()
 
@@ -259,18 +289,65 @@ class Controller:
                 self.floor.measured(measured_speed, dt)
         self._lock_time += dt                    # turn entry lock (#65): also counts while the line is lost
         self._clock += dt
+        if dt > 0:
+            self._fps = 1.0 / dt if self._fps == 0 else 0.9 * self._fps + 0.1 / dt
         self._lost_for = 0.0 if (lane.found and lane.confidence >= self.cfg.min_confidence) else self._lost_for + dt
         if self._lost_for > 0.5:
             self._long_loss_at = self._clock
+        mem = self.memory
+        if self._lost_for > self.cfg.hazard_lost and mem is not None and mem.ready and not self._hazard_marked:
+            mem.mark_hazard()                    # lost here: slower here on the next laps
+            self._hazard_marked = True
+        elif self._lost_for == 0.0:
+            self._hazard_marked = False
         self.map_active = False
+        self._out = self._last                   # what the car got last step (_step may overwrite _last)
+        side = float(np.sign(self._out.wheel - 50.0)) if abs(self._out.wheel - 50.0) >= 25.0 else 0.0
+        self._turn_t = self._turn_t + dt if side and side == self._turn_side else 0.0
+        self._turn_side = side
         cmd = self._step(lane, dt)
         cmd = self._hold_lock(cmd)               # before the corridor guard: a wall ahead still wins
+        cmd = self._reentry(cmd)
+        cmd = self._hold_ramp(cmd, dt)
         if cmd.state in ("drive", "hold", "search"):
             cmd = self._corridor_guard(cmd, lane)
             cmd = self._slow_video(cmd, dt)
         cmd = self._stall_guard(cmd, dt, measured_speed)
         self._last = cmd
         return cmd
+
+    def note_timing(self, delay_ms: float, frame_age_ms: float):
+        """From the race loop, once per frame: the video delay and frame age gate the map speed."""
+        self._delays = (self._delays + [float(delay_ms)])[-100:]
+        self._frame_age = float(frame_age_ms)
+
+    def _reentry(self, cmd: Command) -> Command:
+        cfg, last = self.cfg, self._out
+        if cfg.reentry_max_step <= 0:
+            return cmd
+        # back to driving after hold / search, or into search: not drive -> hold (run 22:19, 9.67 s: the line was
+        # lost in a right turn and the hold had to go 48 -> 100 at once)
+        if (cmd.state != last.state and last.state in ("drive", "hold", "search")
+                and (cmd.state == "search" or (cmd.state == "drive" and last.state in ("hold", "search")))):
+            self._reentry_left = cfg.reentry_frames
+        if self._reentry_left <= 0:
+            return cmd
+        self._reentry_left -= 1
+        step = float(np.clip(cmd.wheel - last.wheel, -cfg.reentry_max_step, cfg.reentry_max_step))
+        return replace(cmd, wheel=last.wheel + step)
+
+    def _hold_ramp(self, cmd: Command, dt: float) -> Command:
+        cfg = self.cfg
+        if cfg.hold_slow <= 0 or cmd.state not in ("hold", "search"):
+            self._hold_t = 0.0
+            return cmd
+        self._hold_t += dt
+        floor = min(cmd.speed, cfg.hold_min_speed)
+        speed = max(floor, cmd.speed - cfg.hold_slow * self._hold_t)
+        if speed >= cmd.speed:
+            return cmd
+        self._speed = min(self._speed, speed)
+        return replace(cmd, speed=speed)
 
     def _hold_lock(self, cmd: Command) -> Command:
         """Turn entry lock (#67) also when the line is held, remembered or only the solids are seen: inside a confirmed
@@ -519,15 +596,28 @@ class Controller:
         if self._map_ok():                               # map speed (#67): the second lap on
             top, cap = cfg.map_top, cfg.max_speed + cfg.map_extra
             self.map_active = True
-        speed = top + (cfg.floor_corner - top) * bend / hardest
+        share = bend / hardest
+        if cfg.turn_speedup > 0 and self._turn_t >= cfg.turn_speedup_after:
+            share *= 1.0 - cfg.turn_speedup                # already turned in: drive on through the curve
+        speed = top + (cfg.floor_corner - top) * share
         if self.map_active:
             speed = min(speed, self._map_plan(top))
         return min(cap, speed_percent(speed / self.floor.scale, bend, self.floor.link))
 
     def _map_ok(self) -> bool:
         cfg, mem = self.cfg, self.memory
-        return (cfg.map_speed and mem is not None and mem.ready and not mem.learned_now
-                and self._clock - self._long_loss_at > cfg.map_quiet and self._slow_left <= 0)
+        if not (cfg.map_speed and mem is not None and mem.ready):
+            self._map_was_ok = False
+            return False
+        p95 = float(np.percentile(self._delays, 95)) if self._delays else 0.0
+        ok = (not mem.learned_now and self._clock - self._long_loss_at > cfg.map_quiet and self._slow_left <= 0
+              and self._fps >= cfg.map_min_fps and self._frame_age <= cfg.map_max_age_ms
+              and p95 <= cfg.map_max_delay_ms and getattr(mem, "match", 1.0) >= cfg.map_min_match
+              and not mem.hazard_ahead(cfg.map_ahead))
+        if self._map_was_ok and not ok:
+            self.map_fallbacks += 1
+        self._map_was_ok = ok
+        return ok
 
     def _map_plan(self, top: float) -> float:
         """The fastest speed [m/s] from which every curve of the next map_ahead meters can still be taken."""
