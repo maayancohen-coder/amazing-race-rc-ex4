@@ -13,6 +13,7 @@
 | 0.8     | 2026-12-14 | Two sensors (near / far), maximum speed with braking before curves, saved track maps, searching instead of stopping when the lane is lost, low-latency video |
 | 0.9     | 2026-12-22 | Obstacle detection and avoidance removed from Ex4 (left for the final project) |
 | 1.0     | 2026-12-24 | Matches what was built: real car interface, default driving modes, delay limits, 60-second race, open points (Section 7) |
+| 1.1     | 2026-12-27 | Final run: AC-1 reached on the real car with 4 laps in 40.7 s |
 
 ---
 

@@ -1,0 +1,29 @@
+{
+  "frames": 2053,
+  "duration_s": 100.67,
+  "fps": 20.4,
+  "mean_speed": 25.1,
+  "line_lost": 54,
+  "lost_percent": 29.0,
+  "longest_loss_s": 13.15,
+  "wheel_full_lock": 16,
+  "stops": 0,
+  "violations": 0,
+  "low_confidence_percent": 27.2,
+  "states": {
+    "drive": 1457,
+    "hold": 457,
+    "search": 139
+  },
+  "mean_process_ms": 22.4,
+  "mean_delay_ms": 216.0,
+  "wall_close_percent": 49.8,
+  "mean_frame_age_ms": 28.0,
+  "pauses_s": 10.1,
+  "boundaries_only_frames": 0,
+  "wheel_jumps_gt50_per_min": 8.9,
+  "delay_p95_ms": 246.9,
+  "map_active_percent": 0.0,
+  "map_fallbacks": 0,
+  "mode": "real"
+}

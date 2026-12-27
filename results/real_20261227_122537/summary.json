@@ -1,0 +1,24 @@
+{
+  "frames": 751,
+  "duration_s": 55.66,
+  "fps": 13.5,
+  "mean_speed": 24.0,
+  "line_lost": 45,
+  "lost_percent": 46.5,
+  "longest_loss_s": 11.88,
+  "wheel_full_lock": 2,
+  "stops": 1,
+  "violations": 0,
+  "low_confidence_percent": 37.8,
+  "states": {
+    "drive": 402,
+    "hold": 264,
+    "search": 85
+  },
+  "mean_process_ms": 17.7,
+  "mean_delay_ms": 216.0,
+  "wall_close_percent": 34.5,
+  "mean_frame_age_ms": 27.3,
+  "pauses_s": 20.5,
+  "mode": "real"
+}

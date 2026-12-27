@@ -3,9 +3,13 @@
 An end-to-end autonomous driving framework for a mini FPV RC car: from a live
 video feed to real-time steering and speed commands — no human in the loop.
 
-**Result:** the real car drives a full lap of the class mat by itself in **36 seconds** (the minimum is one lap in 60),
-and stayed on the track for the whole 54-second recording. In the simulator: 3 to 8 laps per minute with no lane departure.
-[Results and conclusions](docs/results.md) - [video of the lap](https://maayancohen-coder.github.io/amazing-race-rc-ex4/race.html?id=real_20261223_151339) (no sign-in needed)
+**Result (final run, 27 December 2026, 18:20):** the real car drives **4 laps of the class mat in 40.7 seconds** by itself
+(the minimum is one lap in 60). In the simulator: 3 to 8 laps per minute with no lane departure.
+
+[![Final run: 4 laps in 40.7 s](results/final_20261227_182033/preview.jpg)](results/final_20261227_182033/split_screen.mp4)
+
+[Video of the final run](results/final_20261227_182033/split_screen.mp4) - [its times and data](results/final_20261227_182033/README.md) -
+[Results and conclusions](docs/results.md) - [an earlier drive, 23 December](https://maayancohen-coder.github.io/amazing-race-rc-ex4/race.html?id=real_20261223_151339) (no sign-in needed)
 
 ## Start Here (no programming needed)
 
@@ -124,7 +128,7 @@ Races can also be copied to Firebase (optional). Details: [Web app guide](docs/w
 ## Quick Start – Lane Detection and Autonomous Driving
 
 ```bash
-python -m src.process_video data/fpv/4.mp4 --show         # overlay on a real FPV video -> results/4/
+python -m src.process_video results/final_20261227_182033/original_360p.mp4 --show   # overlay on a real FPV video
 python -m src.drive --vehicle sim --track wavy --style black   # the car drives itself in the simulator (camera only)
 python -m src.drive --vehicle sim --track oval --laps 2 --record   # -> results/sim_oval_white_<date_time>/
 python -m src.drive --vehicle sim --track oval --laps 2 --seed 3            # same seed = the same run again (camera noise)
@@ -136,6 +140,8 @@ python -m src.drive --vehicle real --record                # the real car (see d
 python -m src.drive --vehicle real --record --seconds 60   # a 60-second race
 python -m src.measure_laps results/real_20261223_151339    # lap time of a recorded real drive
 ```
+
+The videos of the course are too large for git: put them in `data/fpv/` and give their path in the same way.
 
 **Simulator or real car – one program.** `--vehicle sim` (default) or `--vehicle real` switches only the
 vehicle (`src/vehicle.py`); the detector, controller, overlay, recording and telemetry are the same
