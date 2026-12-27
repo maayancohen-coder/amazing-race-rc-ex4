@@ -10,7 +10,7 @@ LOST = LaneResult(found=False, confidence=0.0)
 
 def test_real_profile_turns_clean_learning_on():
     cfg = profile_config()
-    assert cfg.learn_lost == 0.0 and cfg.learn_dashes_only      # 14:21: never restart, skip the lost frames
+    assert cfg.learn_lost == 1.0 and cfg.learn_dashes_only      # restart after a loss > 1 s, skip lost frames
 
 
 def test_lock_holds_the_wheel_while_the_line_is_lost():
