@@ -112,3 +112,17 @@ def test_turned_in_the_car_slows_less_in_the_curve():
     first, later = curve_speed(0.5)
     assert later > first + 3
     assert curve_speed(0.0)[1] == first                      # off: the same all through the curve
+
+
+def test_hold_and_guard_do_not_swing_the_wheel():
+    c = ctl(reentry_max_step=20.0, guard_max_step=25.0, wall_guard=0.65)
+    for _ in range(5):
+        c.step(seen(0.0), DT)
+    c.step(LOST, DT)
+    wheels = []
+    for k in range(20):                                    # line lost, the "wall" flips sides every frame
+        wall = LaneResult(found=False, confidence=0.0)
+        wall.wall_free, wall.open_side = 0.1, (1.0 if k % 2 else -1.0)
+        wheels.append(c.step(wall, DT).wheel)
+    assert max(abs(b - a) for a, b in zip(wheels, wheels[1:])) <= 25.01
+    assert profile_config().guard_max_step == 25

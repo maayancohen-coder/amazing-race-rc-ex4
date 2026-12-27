@@ -179,6 +179,9 @@ class ControllerConfig:
     # the car stands). 0 = off
     hold_slow: float = 0.0
     hold_min_speed: float = 23.0
+    # the corridor guard turns at most guard_max_step per frame (run 13:25: all 9 wheel jumps > 50 - e.g. 0 -> 76,
+    # 100 -> 35 - were the guard flipping sides while the line was lost; without it 0 jumps). 0 = no limit
+    guard_max_step: float = 0.0
     # TURN SPEED-UP (user, run 2026-12-27 13:05): once the wheel has been turned into the curve (|steer| >= 0.5,
     # same side) for turn_speedup_after [s], the curve slows the car only (1 - turn_speedup) as much: the braking
     # belongs before the curve, inside it the car may drive on. 0 = off
@@ -330,9 +333,12 @@ class Controller:
         if (cmd.state != last.state and last.state in ("drive", "hold", "search")
                 and (cmd.state == "search" or (cmd.state == "drive" and last.state in ("hold", "search")))):
             self._reentry_left = cfg.reentry_frames
-        if self._reentry_left <= 0:
+        holding = cmd.state in ("hold", "search") and last.state in ("hold", "search")
+        if self._reentry_left <= 0 and not holding:
             return cmd
-        self._reentry_left -= 1
+        # (inside hold / search too: run 13:25 swung 91 -> 38 -> 91 and 0 -> 76 while the line was lost; the first
+        # hold frame stays free - 22:19, 9.67 s: drive 48 -> hold 100 at once was right)
+        self._reentry_left = max(0, self._reentry_left - 1)
         step = float(np.clip(cmd.wheel - last.wheel, -cfg.reentry_max_step, cfg.reentry_max_step))
         return replace(cmd, wheel=last.wheel + step)
 
@@ -415,8 +421,11 @@ class Controller:
         if steer * side >= need:
             return cmd
         self._speed = min(self._speed, cfg.corner_speed)        # a turn forced by the wall: not faster than a corner
-        return replace(cmd, wheel=50.0 + 50.0 * side * need, speed=min(cmd.speed, cfg.corner_speed),
-                       track_side=side)
+        wheel = 50.0 + 50.0 * side * need
+        if cfg.guard_max_step > 0:                # no wheel jumps: from where the wheel is now, a bit each frame
+            prev = self._out.wheel
+            wheel = prev + float(np.clip(wheel - prev, -cfg.guard_max_step, cfg.guard_max_step))
+        return replace(cmd, wheel=wheel, speed=min(cmd.speed, cfg.corner_speed), track_side=side)
 
     def _step(self, lane: LaneResult, dt: float) -> Command:
         cfg = self.cfg
@@ -436,7 +445,9 @@ class Controller:
             if dirty:
                 self.memory.restart_learning()
             else:
-                self.memory.update(dt, self._last.speed, (self._last.wheel - 50.0) / 50.0 if seen else None)
+                # only what the car did while really following the dashes goes into the lap profile
+                clean = seen and (cfg.learn_lost <= 0 or (lane.source == "dashes" and self._last.state == "drive"))
+                self.memory.update(dt, self._last.speed, (self._last.wheel - 50.0) / 50.0 if clean else None)
         if not seen:
             remembered = self._from_memory(dt)
             if remembered is not None:
